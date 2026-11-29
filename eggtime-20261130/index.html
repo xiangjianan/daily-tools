@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>EGGTIME 溏心蛋计时器</title>
+<meta name="description" content="选蛋的大小、冰箱还是室温、想要的口感，即出精确到秒的煮蛋时长并现场倒计时。热扩散模型按蛋重/沸点/海拔计算，全程本地。">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🥚</text></svg>">
+<style>
+:root{
+  --bg:#161210; --panel:#1f1915; --panel2:#26201a; --line:#372e26;
+  --fg:#f2e9de; --mut:#a8988a; --acc:#f5a524; --acc2:#ffb95c;
+  --ok:#6fce7e; --warn:#e8a04a; --danger:#e26d5a;
+  --white-egg:#fffdf7;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  background:var(--bg); color:var(--fg);
+  font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans SC",sans-serif;
+  padding:max(20px,env(safe-area-inset-top)) 16px max(40px,env(safe-area-inset-bottom));
+}
+main{max-width:640px;margin:0 auto}
+h1{font-size:21px;letter-spacing:.4px;display:flex;align-items:center;gap:8px}
+h1 .en{color:var(--acc);font-weight:700}
+.sub{color:var(--mut);font-size:13px;margin:6px 0 20px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+.card h2{font-size:12.5px;color:var(--mut);font-weight:600;letter-spacing:1px;margin-bottom:10px;text-transform:uppercase}
+.lbl{font-size:13px;color:var(--mut);margin:10px 0 6px;display:flex;justify-content:space-between;align-items:baseline}
+.lbl b{color:var(--fg);font-size:14px;font-weight:600}
+.lbl .unit{color:var(--mut);font-size:12px;font-weight:400}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{
+  flex:1;min-width:88px;text-align:center;padding:9px 6px;border-radius:10px;
+  background:var(--panel2);border:1.5px solid var(--line);color:var(--mut);
+  font-size:13.5px;cursor:pointer;user-select:none;-webkit-user-select:none;
+  transition:border-color .15s,color .15s,background .15s;
+}
+.chip small{display:block;font-size:11px;opacity:.75}
+.chip.on{border-color:var(--acc);color:var(--fg);background:#2e2417}
+.chip:active{transform:translateY(1px)}
+input[type=range]{width:100%;height:34px;-webkit-appearance:none;background:transparent;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:8px;border-radius:5px;background:linear-gradient(90deg,#7a4a18,var(--acc))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;border-radius:50%;background:var(--white-egg);border:3px solid var(--acc);margin-top:-9px;box-shadow:0 2px 6px rgba(0,0,0,.45)}
+input[type=range]::-moz-range-track{height:8px;border-radius:5px;background:linear-gradient(90deg,#7a4a18,var(--acc))}
+input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:var(--white-egg);border:3px solid var(--acc)}
+.scale{display:flex;justify-content:space-between;font-size:11.5px;color:var(--mut);margin-top:-4px}
+.scale span{cursor:pointer;padding:2px 4px;border-radius:6px}
+.scale span.on{color:var(--acc);font-weight:700;background:#2e2417}
+.altrow{display:flex;align-items:center;gap:10px}
+.altrow input[type=number]{
+  width:110px;background:var(--panel2);border:1.5px solid var(--line);border-radius:10px;
+  color:var(--fg);font-size:15px;padding:8px 10px;font-variant-numeric:tabular-nums;
+}
+.altrow input:focus{outline:none;border-color:var(--acc)}
+.altrow .hint{color:var(--mut);font-size:12.5px;flex:1}
+/* ---- result ---- */
+.stage{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+.ringwrap{position:relative;width:170px;height:170px;flex:none;margin:0 auto}
+.ringwrap svg{transform:rotate(-90deg)}
+.ringbg{stroke:var(--line);fill:none}
+.ringfg{stroke:var(--acc);fill:none;stroke-linecap:round;transition:stroke-dashoffset .25s linear}
+.ringfg.done{stroke:var(--ok)}
+.tick{stroke:var(--fg);stroke-width:2;opacity:.85}
+.timebox{
+  position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+}
+.bigtime{font-size:34px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:1px}
+.bigtime.running{color:var(--acc)}
+.bigtime.done{color:var(--ok)}
+.timelbl{font-size:11.5px;color:var(--mut);margin-top:2px}
+.eggcol{flex:1;min-width:200px;display:flex;flex-direction:column;gap:10px;align-items:center}
+.eggsvg{width:118px;height:148px}
+.miles{width:100%;font-size:13px}
+.miles .mrow{display:flex;justify-content:space-between;padding:6px 2px;border-top:1px dashed var(--line);color:var(--mut)}
+.miles .mrow b{color:var(--fg);font-variant-numeric:tabular-nums}
+.miles .mrow .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;vertical-align:1px}
+/* ---- buttons ---- */
+.btnrow{display:flex;gap:10px;margin-top:14px}
+button{
+  border:none;border-radius:12px;padding:13px 18px;font-size:15.5px;font-weight:600;cursor:pointer;
+  font-family:inherit;transition:filter .15s;
+}
+button:active{transform:translateY(1px)}
+.primary{flex:2;background:var(--acc);color:#241703}
+.primary.running{background:var(--warn)}
+.ghost{flex:1;background:var(--panel2);border:1.5px solid var(--line);color:var(--mut);font-weight:500}
+.ghost:hover{color:var(--fg)}
+.copybtn{width:100%;margin-top:10px;background:var(--panel2);border:1.5px dashed var(--line);color:var(--mut);font-weight:500;font-size:13.5px;padding:10px}
+.copybtn:hover{color:var(--fg);border-color:var(--acc)}
+/* ---- status / toast ---- */
+.status{margin-top:12px;font-size:13.5px;color:var(--mut);min-height:22px;text-align:center}
+.status.done{color:var(--ok);font-weight:600}
+.toast{
+  position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(20px);
+  background:#33281c;border:1px solid var(--acc);color:var(--fg);
+  padding:10px 18px;border-radius:12px;font-size:13.5px;opacity:0;pointer-events:none;
+  transition:opacity .25s,transform .25s;z-index:9;max-width:88vw;text-align:center;
+}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.flash{position:fixed;inset:0;background:var(--ok);opacity:0;pointer-events:none;z-index:8}
+.flash.go{animation:fl 1.2s ease-out}
+@keyframes fl{0%{opacity:.28}100%{opacity:0}}
+/* ---- details ---- */
+details{margin-top:4px}
+summary{cursor:pointer;color:var(--mut);font-size:13px;padding:8px 2px}
+summary:hover{color:var(--fg)}
+details .body{font-size:13.5px;color:var(--mut);line-height:1.8;padding:6px 2px 2px}
+details .body b{color:var(--fg)}
+details .body code{background:var(--panel2);padding:1px 6px;border-radius:6px;font-size:12.5px;color:var(--acc2)}
+.foot{color:var(--mut);font-size:12px;margin-top:18px;text-align:center}
+.foot a{color:var(--acc);text-decoration:none}
+@media (max-width:520px){
+  .stage{gap:12px}
+  .ringwrap{width:150px;height:150px}
+  .bigtime{font-size:29px}
+  .eggsvg{width:96px;height:120px}
+}
+</style>
+</head>
+<body>
+<main>
+  <h1>🥚 <span class="en">EGGTIME</span> 溏心蛋计时器</h1>
+  <p class="sub">选蛋大小、冰箱还是室温、想要什么口感——精确到秒的煮蛋时长即刻算出，还能现场倒计时。热扩散模型按蛋重 / 沸点 / 海拔计算，纯本地零上传。</p>
+
+  <div class="card">
+    <h2>① 蛋的基本盘</h2>
+    <div class="lbl"><b>蛋的大小</b><span class="unit" id="wtLbl">约 55 g · 中等 M</span></div>
+    <input type="range" id="weight" min="40" max="75" step="1" value="55" aria-label="蛋重克数">
+    <div class="scale"><span data-w="48">S 小蛋</span><span data-w="55" class="on">M 中等</span><span data-w="62">L 大蛋</span><span data-w="70">XL 特大</span></div>
+
+    <div class="lbl"><b>蛋从哪儿来</b></div>
+    <div class="chips" id="tempChips">
+      <div class="chip on" data-t="5">🧊 冰箱冷藏<small>约 5 °C</small></div>
+      <div class="chip" data-t="22">🏠 室温放了一会儿<small>约 22 °C</small></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>② 想要的口感（蛋黄中心目标温度）</h2>
+    <div class="lbl"><b id="donLbl">溏心 · 蛋黄颤巍巍会流</b><span class="unit">目标 65 °C</span></div>
+    <input type="range" id="doneness" min="61" max="75" step="1" value="65" aria-label="蛋黄目标温度">
+    <div class="scale">
+      <span data-d="62">流心</span><span data-d="65" class="on">溏心</span><span data-d="68">绵心</span><span data-d="71">沙糯</span><span data-d="75">全熟</span>
+    </div>
+
+    <div class="lbl"><b>海拔</b><span class="unit">高原水不到 100 °C 就开，自动修正</span></div>
+    <div class="altrow">
+      <input type="number" id="alt" min="0" max="4500" step="50" value="0" inputmode="numeric" aria-label="海拔米数">
+      <span class="hint">米。每升高 300 m 沸点约降 1 °C，煮的时间会自动加长</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>③ 下锅吧</h2>
+    <div class="stage">
+      <div class="ringwrap">
+        <svg width="100%" height="100%" viewBox="0 0 170 170">
+          <circle class="ringbg" cx="85" cy="85" r="76" stroke-width="10"/>
+          <line id="whiteTick" class="tick" x1="85" y1="3" x2="85" y2="19"/>
+          <circle id="ringFg" class="ringfg" cx="85" cy="85" r="76" stroke-width="10"
+                  stroke-dasharray="477.5" stroke-dashoffset="477.5"/>
+        </svg>
+        <div class="timebox">
+          <div class="bigtime" id="bigtime">--:--</div>
+          <div class="timelbl" id="timelbl">总共需要</div>
+        </div>
+      </div>
+      <div class="eggcol">
+        <svg class="eggsvg" viewBox="0 0 120 150" aria-hidden="true">
+          <defs>
+            <radialGradient id="yolkGrad" cx="42%" cy="38%" r="75%">
+              <stop id="yg1" offset="0%" stop-color="#ffcf7a"/>
+              <stop id="yg2" offset="100%" stop-color="#f2a93b"/>
+            </radialGradient>
+          </defs>
+          <path id="shellPath" d="M60 6 C88 6 106 46 106 84 C106 118 86 144 60 144 C34 144 14 118 14 84 C14 46 32 6 60 6 Z"
+                fill="#e9dcc8" opacity="0.22"/>
+          <path id="eggWhite" d="M60 14 C84 14 100 50 100 84 C100 114 82 138 60 138 C38 138 20 114 20 84 C20 50 36 14 60 14 Z"
+                fill="rgba(255,253,247,0.10)"/>
+          <circle id="yolk" cx="60" cy="76" r="27" fill="url(#yolkGrad)"/>
+          <text id="eggCap" x="60" y="146" text-anchor="middle" font-size="11" fill="#a8988a">生蛋</text>
+        </svg>
+        <div class="miles">
+          <div class="mrow"><span><i class="dot" style="background:var(--acc)"></i>达到目标口感</span><b id="mTarget">--:--</b></div>
+          <div class="mrow"><span><i class="dot" style="background:#e8dcc8"></i>全熟参考 · 中心 74 °C</span><b id="mFull">--:--</b></div>
+        </div>
+      </div>
+    </div>
+    <div class="btnrow">
+      <button class="primary" id="btnStart">⏲ 开始煮</button>
+      <button class="ghost" id="btnReset">重置</button>
+    </div>
+    <div class="status" id="status">沸水下锅（温度才可控、结果才准），按住秒表即可离开屏幕。</div>
+    <button class="copybtn" id="btnCopy">📋 复制这张蛋的参数卡</button>
+  </div>
+
+  <details>
+    <summary>它是怎么算的？（诚实说明）</summary>
+    <div class="body">
+      <p>核心是<b>球体热扩散的牛顿冷却近似</b>（Peter Barham《The Science of Cooking》经典公式）：</p>
+      <p><code>t = 0.4515 · M^⅔ · ln( 0.76 · (T水 − T蛋) / (T水 − T蛋黄目标) )</code>（分钟）</p>
+      <p>蛋重 M 越大、蛋温越低、目标越熟，时间越长；海拔让沸点 T水 按 <b>每 300 m 约 −1 °C</b> 修正，公式自动给出更长的煮时。时间指<b>水重新沸腾后</b>开始计。环上的米色刻度线是<b>「全熟参考」</b>（蛋黄中心 74 °C）在总时长中的位置——你的口感落点离它多远，一眼可见。</p>
+      <p>这是<b>估算模型</b>：按「出锅即吃、蛋黄中心到达目标温度」定义，和家常菜谱的「经验分钟」（常默认冰箱蛋、含回沸等待）略有出入，可能略短；以你第一次的实际结果为基准微调滑杆即可。蛋的初始温度、火力、一次下 4 只以上（建议 +30 秒）都会带来 ±30 秒级偏差。动画横截面是<b>进度示意</b>，不代表真实受热剖面。完成后过一遍<b>冰水浴</b>，蛋黄不会再熟、壳也好剥。</p>
+    </div>
+  </details>
+
+  <div class="foot">EGGTIME · 每日创意小工具 #78 · <a href="../">← 返回目录</a> · 所有计算与蜂鸣都在本机浏览器完成，零上传</div>
+</main>
+<div class="flash" id="flash"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+/* ================= CORE：纯计算，可单测 ================= */
+const CORE = (() => {
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+  // 沸点：每升高 300 m 约降 1 °C（0–4500 m，沸点不低于 84 °C）
+  function boilPoint(altM) {
+    return 100 - clamp(altM, 0, 4500) / 300;
+  }
+
+  // Barham 球体热扩散近似：目标中心温度 ty 的时间（分钟）
+  // M 克 · te0 蛋初温 °C · tw 沸点 °C · ty 蛋黄目标 °C
+  function eggTime(M, te0, tw, ty) {
+    if (ty >= tw) return Infinity;               // 目标高于沸点，永远到不了
+    const num = 0.76 * (tw - te0);
+    if (num <= 0) return Infinity;               // 水温不比蛋热？
+    const t = 0.4515 * Math.pow(M, 2 / 3) * Math.log(num / (tw - ty));
+    return t > 0 ? t : 0.01;
+  }
+
+  // 蛋白定型（约 74 °C）时刻，用于刻度线
+  function fullCookTime(M, te0, tw) {
+    return eggTime(M, te0, tw, 74);
+  }
+
+  const DONENESS = [
+    { t: 62, name: '流心', desc: '蛋黄几乎纯流，蘸勺即走' },
+    { t: 65, name: '溏心', desc: '蛋黄颤巍巍会流，边缘微凝' },
+    { t: 68, name: '绵心', desc: '外圈绵、中心糯，日式煮卵标配' },
+    { t: 71, name: '沙糯', desc: '整体可塑成泥，拌面最好' },
+    { t: 75, name: '全熟', desc: '蛋黄粉糯，带便当不怕压' },
+  ];
+  function donenessName(ty) {
+    let best = DONENESS[0];
+    for (const d of DONENESS) if (Math.abs(d.t - ty) <= Math.abs(best.t - ty)) best = d;
+    return best;
+  }
+
+  function sizeName(g) {
+    if (g < 50) return '小蛋 S';
+    if (g < 58) return '中等 M';
+    if (g < 66) return '大蛋 L';
+    return '特大 XL';
+  }
+
+  // 秒 → M:SS
+  function fmt(sec) {
+    sec = Math.round(sec);
+    const m = Math.floor(sec / 60), s = sec % 60;
+    return m + ':' + String(s).padStart(2, '0');
+  }
+
+  // 蛋横截面颜色插值：p 为 0–1 进度
+  function lerp(a, b, p) { return a + (b - a) * clamp(p, 0, 1); }
+  function mixHex(h1, h2, p) {
+    const a = [1, 3, 5].map(i => parseInt(h1.slice(i, i + 2), 16));
+    const b = [1, 3, 5].map(i => parseInt(h2.slice(i, i + 2), 16));
+    const c = a.map((v, i) => Math.round(lerp(v, b[i], p)));
+    return '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
+  }
+  // 蛋白：透明 → 奶白（以 74 °C 定型时刻为基准）
+  function whiteAlpha(p) { return lerp(0.10, 0.97, p); }
+  // 蛋黄：生蛋亮橙 → 定型浅黄（以目标时刻为基准）
+  function yolkColors(p) {
+    const raw1 = '#ffcf7a', raw2 = '#f2a93b';
+    const set1 = '#f4e3ae', set2 = '#dfc27d';
+    return [mixHex(raw1, set1, p), mixHex(raw2, set2, p)];
+  }
+
+  return { clamp, boilPoint, eggTime, fullCookTime, DONENESS, donenessName, sizeName, fmt, whiteAlpha, yolkColors };
+})();
+window.__CORE = CORE;
+
+/* ================= UI 状态 ================= */
+const $ = id => document.getElementById(id);
+const state = {
+  weight: 55, te0: 5, ty: 65, alt: 0,
+  running: false, paused: false,
+  totalSec: 0, fullSec: 0,
+  endAt: 0, remainMs: 0, raf: 0,
+};
+const RING_LEN = 2 * Math.PI * 76; // ≈ 477.5
+
+function toast(msg) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.remove('show'), 2200);
+}
+
+function compute() {
+  state.weight = CORE.clamp(Math.round(state.weight), 40, 75);
+  state.te0 = CORE.clamp(state.te0, 0, 40);
+  state.ty = CORE.clamp(state.ty, 61, 75);
+  state.alt = CORE.clamp(Math.round(state.alt) || 0, 0, 4500);
+  const tw = CORE.boilPoint(state.alt);
+  const tMin = CORE.eggTime(state.weight, state.te0, tw, state.ty);
+  const fMin = CORE.fullCookTime(state.weight, state.te0, tw);
+  return { tw, tMin, fMin };
+}
+
+function stopTimer() {
+  state.running = false; state.paused = false;
+  cancelAnimationFrame(state.raf);
+  document.title = 'EGGTIME 溏心蛋计时器';
+}
+
+function render() {
+  const { tw, tMin, fMin } = compute();
+  const finite = isFinite(tMin);
+  state.totalSec = finite ? tMin * 60 : 0;
+  state.fullSec = isFinite(fMin) ? fMin * 60 : 0;
+
+  // 静态区
+  $('weight').value = state.weight;
+  $('doneness').value = state.ty;
+  $('alt').value = state.alt;
+  $('wtLbl').textContent = '约 ' + state.weight + ' g · ' + CORE.sizeName(state.weight);
+  const d = CORE.donenessName(state.ty);
+  $('donLbl').textContent = d.name + ' · ' + d.desc;
+  document.querySelectorAll('.scale [data-d]').forEach(el =>
+    el.classList.toggle('on', +el.dataset.d === state.ty));
+  document.querySelectorAll('.scale [data-w]').forEach(el =>
+    el.classList.toggle('on', +el.dataset.w === state.weight));
+  document.querySelectorAll('#tempChips .chip').forEach(el =>
+    el.classList.toggle('on', +el.dataset.t === state.te0));
+
+  $('mTarget').textContent = finite ? CORE.fmt(tMin * 60) : '—';
+  $('mFull').textContent = finite && isFinite(fMin) ? CORE.fmt(fMin * 60) : '—';
+  $('bigtime').textContent = finite ? CORE.fmt(tMin * 60) : ' unreachable';
+  $('bigtime').className = 'bigtime';
+  $('timelbl').textContent = '总共需要';
+  // 刻度线：「全熟参考」占总时长的角位置（目标≥74 时 ≈ 1，贴在顶端）
+  const frac = finite && state.totalSec > 0
+    ? CORE.clamp(state.fullSec / state.totalSec, 0, 1) : 0;
+  const ang = -Math.PI / 2 + frac * 2 * Math.PI;
+  $('whiteTick').setAttribute('x1', 85 + Math.cos(ang) * 68);
+  $('whiteTick').setAttribute('y1', 85 + Math.sin(ang) * 68);
+  $('whiteTick').setAttribute('x2', 85 + Math.cos(ang) * 84);
+  $('whiteTick').setAttribute('y2', 85 + Math.sin(ang) * 84);
+  $('ringFg').style.strokeDashoffset = RING_LEN;
+  $('ringFg').classList.remove('done');
+  drawEgg(0);
+  $('eggCap').textContent = finite ? '生蛋' : '目标高于沸点';
+  if (!finite) {
+    $('status').textContent = '这个目标温度比当前海拔的沸点还高，做不到——要么调低口感，要么去低海拔煮 🙃';
+    $('status').className = 'status';
+  } else {
+    $('status').textContent = '沸水下锅（温度才可控、结果才准），按住秒表即可离开屏幕。当前沸点约 ' + Math.round(tw) + ' °C';
+    $('status').className = 'status';
+  }
+  $('btnStart').textContent = '⏲ 开始煮';
+  $('btnStart').classList.remove('running');
+}
+
+function drawEgg(pWhite, pYolk) {
+  const a = CORE.whiteAlpha(pWhite == null ? 0 : pWhite);
+  $('eggWhite').setAttribute('fill', 'rgba(255,253,247,' + a.toFixed(3) + ')');
+  const [c1, c2] = CORE.yolkColors(pYolk == null ? 0 : pYolk);
+  $('yg1').setAttribute('stop-color', c1);
+  $('yg2').setAttribute('stop-color', c2);
+}
+
+/* ---------- 倒计时 ---------- */
+function startTimer() {
+  if (!isFinite(state.totalSec) || state.totalSec <= 0) { toast('先选一个能达到的口感 🙂'); return; }
+  if (state.running && !state.paused) {           // 运行中点击 → 暂停
+    state.paused = true;
+    state.remainMs = Math.max(0, state.endAt - performance.now());
+    cancelAnimationFrame(state.raf);
+    $('btnStart').textContent = '▶ 继续';
+    $('status').textContent = '已暂停——蛋还在锅里的话记得它自己还在熟 🥚';
+    return;
+  }
+  if (state.running && state.paused) {            // 暂停 → 继续
+    state.paused = false;
+    state.endAt = performance.now() + state.remainMs;
+    $('btnStart').textContent = '⏸ 暂停';
+    loop();
+    return;
+  }
+  // 全新开始
+  state.running = true; state.paused = false;
+  state.endAt = performance.now() + state.totalSec * 1000;
+  $('btnStart').textContent = '⏸ 暂停';
+  beepStart();
+  loop();
+}
+
+function loop() {
+  cancelAnimationFrame(state.raf);
+  const step = () => {
+    if (!state.running || state.paused) return;
+    const remainMs = Math.max(0, state.endAt - performance.now());
+    const remainSec = remainMs / 1000;
+    const elapsed = state.totalSec - remainSec;
+    $('bigtime').textContent = CORE.fmt(Math.ceil(remainSec));
+    $('bigtime').className = 'bigtime running';
+    $('timelbl').textContent = '剩余时间';
+    $('ringFg').style.strokeDashoffset =
+      RING_LEN * (1 - CORE.clamp(elapsed / state.totalSec, 0, 1));
+    drawEgg(
+      CORE.clamp(elapsed / Math.max(state.fullSec * 0.75, 1), 0, 1), // 蛋白示意：略早于中心全熟完成
+      CORE.clamp(elapsed / state.totalSec, 0, 1)
+    );
+    const cap = elapsed >= state.totalSec * 0.9 ? '即将到火候' : '蛋白渐凝 · 蛋黄升温中';
+    $('eggCap').textContent = cap;
+    document.title = '⏲ ' + CORE.fmt(Math.ceil(remainSec)) + ' — EGGTIME';
+    if (remainMs <= 0) { finish(); return; }
+    state.raf = requestAnimationFrame(step);
+  };
+  state.raf = requestAnimationFrame(step);
+}
+
+function finish() {
+  stopTimer();
+  $('bigtime').textContent = '0:00';
+  $('bigtime').className = 'bigtime done';
+  $('timelbl').textContent = '完成！';
+  $('ringFg').style.strokeDashoffset = 0;
+  $('ringFg').classList.add('done');
+  $('eggCap').textContent = '到火候了 ✅';
+  $('status').textContent = '🧊 立刻捞进冰水浴 1 分钟：蛋黄停在该停的地方，壳一剥就掉。';
+  $('status').className = 'status done';
+  $('btnStart').textContent = '⏲ 再煮一颗';
+  beepDone();
+  if (navigator.vibrate) navigator.vibrate([320, 120, 320]);
+  const f = $('flash');
+  f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
+}
+
+/* ---------- 声音（WebAudio 本地生成，无音频文件） ---------- */
+let actx = null;
+function beepStart() {
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.frequency.value = 660; g.gain.value = 0.06;
+    o.connect(g).connect(actx.destination);
+    o.start(); o.stop(actx.currentTime + 0.12);
+  } catch (e) { /* 无声环境静默 */ }
+}
+function beepDone() {
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    [880, 660, 880].forEach((f, i) => {
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.frequency.value = f; g.gain.value = 0.10;
+      g.gain.setValueAtTime(0.10, actx.currentTime + i * 0.28);
+      g.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + i * 0.28 + 0.24);
+      o.connect(g).connect(actx.destination);
+      o.start(actx.currentTime + i * 0.28);
+      o.stop(actx.currentTime + i * 0.28 + 0.26);
+    });
+  } catch (e) { /* 静默 */ }
+}
+
+/* ---------- 参数卡 ---------- */
+function summaryText() {
+  const { tw, tMin, fMin } = compute();
+  const d = CORE.donenessName(state.ty);
+  const from = state.te0 <= 8 ? '冰箱 ' + state.te0 + '°C' : '室温 ' + state.te0 + '°C';
+  const altTag = state.alt > 0 ? ' · 海拔 ' + state.alt + 'm（沸点 ' + Math.round(tw) + '°C）' : '';
+  return '🥚 EGGTIME 煮蛋参数卡\n'
+    + state.weight + 'g（' + CORE.sizeName(state.weight) + '）· ' + from + altTag + '\n'
+    + '口感：' + d.name + '（蛋黄 ' + state.ty + '°C）→ 沸水下锅 ⏱ ' + CORE.fmt(tMin * 60)
+    + '（全熟参考 ' + CORE.fmt(fMin * 60) + '）\n'
+    + '出锅过冰水浴 · 在线：https://xiangjianan.github.io/daily-tools/eggtime-20261130/';
+}
+
+/* ---------- 事件绑定 ---------- */
+$('weight').addEventListener('input', e => { onChange(() => state.weight = +e.target.value); });
+$('doneness').addEventListener('input', e => { onChange(() => state.ty = +e.target.value); });
+$('alt').addEventListener('input', e => {
+  const v = Math.round(+e.target.value || 0);
+  if (v < 0 || v > 4500) { toast('海拔请填 0 – 4500 米之间的数'); }
+  onChange(() => state.alt = CORE.clamp(v, 0, 4500), true);
+});
+document.querySelectorAll('.scale [data-w]').forEach(el =>
+  el.addEventListener('click', () => onChange(() => state.weight = +el.dataset.w)));
+document.querySelectorAll('.scale [data-d]').forEach(el =>
+  el.addEventListener('click', () => onChange(() => state.ty = +el.dataset.d)));
+document.querySelectorAll('#tempChips .chip').forEach(el =>
+  el.addEventListener('click', () => onChange(() => state.te0 = +el.dataset.t)));
+$('btnStart').addEventListener('click', startTimer);
+$('btnReset').addEventListener('click', () => { stopTimer(); render(); });
+$('btnCopy').addEventListener('click', async () => {
+  const txt = summaryText();
+  try {
+    await navigator.clipboard.writeText(txt);
+    toast('参数卡已复制 ✅');
+  } catch (err) {
+    // 降级：老浏览器 / 非安全上下文
+    const ta = document.createElement('textarea');
+    ta.value = txt; document.body.appendChild(ta);
+    ta.select(); document.execCommand('copy'); ta.remove();
+    toast('参数卡已复制（兼容模式）');
+  }
+});
+function onChange(fn, keepRun) {
+  fn();
+  if (state.running && !keepRun) { stopTimer(); render(); toast('参数变了，重新计时 🥚'); }
+  else if (!state.running) render();
+  else render();
+}
+
+render();
+
+/* ================= 页内自检：?selftest 或控制台调 __selftest() ================= */
+window.__selftest = function () {
+  const C = CORE, out = [], ok = (name, cond) => out.push((cond ? 'PASS' : 'FAIL') + ' ' + name);
+  // 公式 sanity：M55 冰箱 5°C 沸水 溏心65 ≈ 4~6.5 min
+  const t1 = C.eggTime(55, 5, 100, 65);
+  ok('M55冰箱溏心65 在合理区间 [' + t1.toFixed(2) + ']', t1 > 4 && t1 < 6.5);
+  const tr = C.eggTime(55, 22, 100, 65);
+  ok('室温蛋比冰箱蛋快 [' + tr.toFixed(2) + ']', tr > 2 && tr < t1);
+  const t3 = C.eggTime(65, 5, 100, 73);
+  ok('大蛋全熟比 M 蛋溏心久', t3 > t1);
+  ok('目标 75（<100）有限且大于同蛋溏心', (() => { const t = C.eggTime(55, 5, 100, 75); return isFinite(t) && t > t1; })());
+  ok('目标 101(>沸点) 返回 Infinity', C.eggTime(55, 5, 100, 101) === Infinity);
+  ok('低温沸点+高温目标 无解', C.eggTime(55, 5, 90, 91) === Infinity);
+  // 海拔：3000m 沸点 90，同口感时间变长
+  const tb = C.boilPoint(3000);
+  ok('3000m 沸点 90', tb === 90);
+  ok('高原时间更长', C.eggTime(55, 5, tb, 65) > t1);
+  ok('海拔 clamp 6000→4500', C.boilPoint(6000) === 100 - 4500 / 300);
+  // 全熟参考（中心 74 °C）晚于溏心目标、早于 75 目标时贴满
+  const f1 = C.fullCookTime(55, 5, 100);
+  ok('全熟参考 > 溏心目标', f1 > t1);
+  const t74 = C.eggTime(55, 5, 100, 74);
+  ok('fullCookTime == eggTime(...,74)', Math.abs(f1 - t74) < 1e-9);
+  // fmt
+  ok('fmt 372s = 6:12', C.fmt(372) === '6:12');
+  ok('fmt 65s = 1:05', C.fmt(65) === '1:05');
+  ok('fmt 0s = 0:00', C.fmt(0) === '0:00');
+  // 颜色端点
+  ok('生蛋白 alpha 0.10', Math.abs(C.whiteAlpha(0) - 0.10) < 1e-6);
+  ok('全熟白 alpha ~0.97', Math.abs(C.whiteAlpha(1) - 0.97) < 1e-6);
+  const y0 = C.yolkColors(0), y1 = C.yolkColors(1);
+  ok('蛋黄颜色插值变化', y0[0] !== y1[0] && /^#[0-9a-f]{6}$/.test(y1[0]));
+  // doneness 名称吸附
+  ok('64→溏心', C.donenessName(64).name === '溏心');
+  ok('75→全熟', C.donenessName(75).name === '全熟');
+  ok('62→流心', C.donenessName(62).name === '流心');
+  // size
+  ok('45g=S', C.sizeName(45) === '小蛋 S');
+  ok('55g=M', C.sizeName(55) === '中等 M');
+  ok('70g=XL', C.sizeName(70) === '特大 XL');
+  // clamp
+  ok('clamp 越界收敛', C.clamp(999, 0, 100) === 100 && C.clamp(-5, 0, 100) === 0);
+  // 小蛋边界
+  const ts = C.eggTime(40, 5, 100, 62);
+  ok('小蛋冰箱流心 2~4.5min [' + ts.toFixed(2) + ']', ts > 2 && ts < 4.5);
+  const fails = out.filter(l => l.startsWith('FAIL')).length;
+  return { pass: out.length - fails, fail: fails, lines: out };
+};
+if (location.search.includes('selftest')) {
+  const r = window.__selftest();
+  console.log(r.lines.join('\n'));
+  console.log('SELFTEST pass=' + r.pass + ' fail=' + r.fail);
+}
+</script>
+</body>
+</html>
