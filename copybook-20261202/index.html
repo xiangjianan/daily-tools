@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>HANZIGRID · 田字格字帖生成器</title>
+<meta name="description" content="粘贴生字表，即刻生成 A4 田字格/米字格描红字帖：描写交替、深浅可调、即预览即打印，全程本地零上传。">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🖌️</text></svg>">
+<style>
+:root{
+  --bg:#14120e;--panel:#1c1913;--line:#2e2a20;--fg:#ece5d8;--mut:#9a9080;
+  --acc:#e8a33d;--ok:#7fb069;--paper:#fffdf7;--ink:#2b2620;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{background:var(--bg);color:var(--fg);
+  font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans SC",sans-serif;
+  padding:max(18px,env(safe-area-inset-top)) 14px max(40px,env(safe-area-inset-bottom));}
+main{max-width:880px;margin:0 auto}
+h1{font-size:21px;letter-spacing:.4px}
+h1 b{color:var(--acc)}
+.sub{color:var(--mut);font-size:13px;margin:4px 0 16px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 14px 12px;margin-bottom:14px}
+label{font-size:12.5px;color:var(--mut);display:block;margin:10px 0 4px}
+label:first-child{margin-top:0}
+textarea{width:100%;min-height:88px;resize:vertical;background:#12100b;color:var(--fg);
+  border:1px solid var(--line);border-radius:8px;padding:10px;font:15px/1.6 inherit;font-family:inherit}
+textarea:focus,input:focus,select:focus{outline:1px solid var(--acc)}
+.row{display:flex;flex-wrap:wrap;gap:10px 16px;margin-top:8px}
+.ctl{display:flex;flex-direction:column;min-width:150px;flex:1}
+.ctl.grow{min-width:200px;flex:2}
+select,input[type=text]{background:#12100b;color:var(--fg);border:1px solid var(--line);
+  border-radius:8px;padding:7px 9px;font:14px inherit;font-family:inherit}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.rgval{color:var(--acc);font-size:12px;margin-top:2px;font-variant-numeric:tabular-nums}
+.chip{display:inline-block;background:#221d13;border:1px solid var(--line);color:var(--acc);
+  border-radius:999px;padding:3px 12px;font-size:12.5px;cursor:pointer;user-select:none;margin-top:8px}
+.chip:active{transform:translateY(1px)}
+.stats{margin-top:10px;font-size:13px;color:var(--mut)}
+.stats b{color:var(--fg);font-variant-numeric:tabular-nums}
+.stats .warn{color:var(--acc)}
+.hint{color:var(--mut);font-size:13.5px;margin:14px 4px;line-height:1.8}
+.hint.show{display:block}
+.stage{display:flex;flex-direction:column;gap:18px;align-items:center}
+.page{background:var(--paper);border-radius:4px;box-shadow:0 3px 14px rgba(0,0,0,.45);
+  width:100%;max-width:660px;overflow:hidden}
+.page svg{display:block;width:100%;height:auto}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0 6px}
+.btn{background:var(--acc);color:#1b1508;border:none;border-radius:9px;padding:9px 18px;
+  font:600 14px inherit;font-family:inherit;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--acc);border:1px solid var(--line)}
+.btn:active{transform:translateY(1px)}
+.toast{position:fixed;left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translateX(-50%) translateY(8px);
+  background:#26221a;color:var(--fg);border:1px solid var(--line);border-radius:9px;
+  padding:8px 16px;font-size:13.5px;opacity:0;pointer-events:none;transition:.25s;z-index:9}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+footer{color:var(--mut);font-size:12.5px;margin-top:22px}
+footer a{color:var(--acc);text-decoration:none}
+@media print{
+  body{background:#fff;padding:0}
+  main{max-width:none}
+  .panel,.sub,h1,.actions,.hint,.toast,footer{display:none!important}
+  .stage{gap:0}
+  .page{box-shadow:none;border-radius:0;max-width:none;width:auto;page-break-after:always}
+}
+</style>
+</head>
+<body>
+<main>
+<h1>🖌️ <b>HANZIGRID</b> 田字格字帖生成器</h1>
+<p class="sub">粘贴生字表，即刻生成 A4 描红字帖——描写交替、深浅可调、即预览即打印。全程本地生成，零上传。</p>
+
+<section class="panel">
+  <label for="chars">生字表（粘贴汉字，自动去重；顿号/逗号/换行都认）</label>
+  <textarea id="chars" placeholder="例：春夏秋冬 风雨雷电 日月山川…"></textarea>
+  <span class="chip" id="sample">✨ 载入一年级示例生字</span>
+  <div class="row">
+    <div class="ctl">
+      <label for="gridType">格子样式</label>
+      <select id="gridType">
+        <option value="tian">田字格</option>
+        <option value="mi">米字格</option>
+        <option value="fang">方格</option>
+      </select>
+    </div>
+    <div class="ctl">
+      <label for="mode">练习模式</label>
+      <select id="mode">
+        <option value="alt">描写交替（1 描 N 写）</option>
+        <option value="trace">全描红</option>
+        <option value="blank">全空格（默写）</option>
+      </select>
+    </div>
+    <div class="ctl">
+      <label for="repeat">每字遍数</label>
+      <input type="range" id="repeat" min="3" max="12" step="1" value="6">
+      <span class="rgval" id="repeatV">6 遍</span>
+    </div>
+    <div class="ctl">
+      <label for="depth">描红深浅</label>
+      <input type="range" id="depth" min="8" max="42" step="2" value="18">
+      <span class="rgval" id="depthV">18%</span>
+    </div>
+  </div>
+  <div class="row">
+    <div class="ctl grow">
+      <label for="title">字帖标题</label>
+      <input type="text" id="title" placeholder="默认：练字帖" maxlength="24">
+    </div>
+    <div class="ctl">
+      <label for="name">姓名栏</label>
+      <input type="text" id="name" placeholder="打印后手写" maxlength="12">
+    </div>
+  </div>
+  <p class="stats" id="stats"></p>
+</section>
+
+<p class="hint show" id="hint">👇 在上方粘贴生字（比如老师布置的生字表），字帖立即出现在下面。<br>打印时选 A4 纵向、边距「无 / None」，格子会精确铺满整页。</p>
+
+<div class="actions">
+  <button class="btn" id="printBtn">🖨️ 打印字帖（A4）</button>
+  <button class="btn ghost" id="pngBtn">⬇️ 逐页保存 PNG</button>
+</div>
+
+<section class="stage" id="stage"></section>
+
+<footer>「描写交替」= 每字第 1 格描红、其余空格临写 · 也可以切成全描红或全空格默写 · <a href="https://github.com/xiangjianan/daily-tools/tree/main/copybook-20261202">源码</a> · 纯本地生成，生字表不离开浏览器</footer>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+/*==CORE==*/
+var CORE = (function(){
+  // CJK 汉字判定：CJK 统一表意文字 + 扩展A
+  function isHan(cp){
+    return (cp>=0x4E00 && cp<=0x9FFF) || (cp>=0x3400 && cp<=0x4DBF);
+  }
+  // 解析生字表：按字符扫描，只留汉字，去重保序
+  function parseChars(text){
+    var seen = {}, chars = [], filtered = 0;
+    var s = String(text || '');
+    for (var i = 0; i < s.length; i++){
+      var cp = s.codePointAt(i);
+      if (cp >= 0x10000) i++; // 代理对
+      if (isHan(cp)){
+        var ch = String.fromCodePoint(cp);
+        if (!seen[ch]){ seen[ch] = 1; chars.push(ch); }
+      } else if (!/\s/.test(s[i])){
+        filtered++;
+      }
+    }
+    return { chars: chars, filtered: filtered };
+  }
+  // A4 页几何（96dpi 像素）：210mm×297mm ≈ 794×1123
+  var PAGE_W = 794, PAGE_H = 1123;
+  var COLS = 13, CELL = 53;
+  var SIDE = (PAGE_W - COLS*CELL) / 2;      // 52.5 左右留白
+  var TOP = 46, HEADER_H = 96, BOTTOM = 40;
+  var ROWS = Math.floor((PAGE_H - TOP - HEADER_H - BOTTOM) / CELL); // 17
+  var PER_PAGE = COLS * ROWS;
+  // 生成排版方案：cells 为每格 {ch, trace}
+  function sheetPlan(chars, opts){
+    opts = opts || {};
+    var repeat = Math.max(1, opts.repeat|0 || 6);
+    var mode = opts.mode || 'alt';
+    var cells = [];
+    for (var i = 0; i < chars.length; i++){
+      for (var r = 0; r < repeat; r++){
+        var trace = mode === 'trace' ? true : (mode === 'alt' ? r === 0 : false);
+        cells.push({ ch: chars[i], trace: trace });
+      }
+    }
+    var pages = [];
+    for (var p = 0; p < cells.length; p += PER_PAGE){
+      pages.push(cells.slice(p, p + PER_PAGE));
+    }
+    return { cells: cells, pages: pages, perRow: COLS, perPage: PER_PAGE, rows: ROWS,
+             repeat: repeat, mode: mode };
+  }
+  return { parseChars: parseChars, sheetPlan: sheetPlan,
+           PAGE_W: PAGE_W, PAGE_H: PAGE_H, COLS: COLS, CELL: CELL, ROWS: ROWS, PER_PAGE: PER_PAGE };
+})();
+/*==ENDCORE==*/
+
+var $ = function(id){ return document.getElementById(id); };
+var state = { chars: [], filtered: 0, plan: null };
+
+function toast(msg){
+  var t = $('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(function(){ t.classList.remove('show'); }, 2400);
+}
+
+// ---------- 渲染 ----------
+function svgEl(tag, attrs){
+  var e = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (var k in attrs) e.setAttribute(k, attrs[k]);
+  return e;
+}
+
+function drawGrid(svg, x, y, type){
+  var c = CORE.CELL, pad = 4, gid = 'g' + x + '_' + y;
+  svg.appendChild(svgEl('rect', { x: x, y: y, width: c, height: c,
+    fill: 'none', stroke: '#8a8578', 'stroke-width': 1 }));
+  var g = svgEl('g', { stroke: '#d0493c', 'stroke-width': .7, 'stroke-dasharray': '4 3', opacity: .8 });
+  var mx = x + c/2, my = y + c/2;
+  g.appendChild(svgEl('line', { x1: mx, y1: y+pad, x2: mx, y2: y+c-pad }));
+  g.appendChild(svgEl('line', { x1: x+pad, y1: my, x2: x+c-pad, y2: my }));
+  if (type === 'mi'){
+    g.appendChild(svgEl('line', { x1: x+pad, y1: y+pad, x2: x+c-pad, y2: y+c-pad }));
+    g.appendChild(svgEl('line', { x1: x+c-pad, y1: y+pad, x2: x+pad, y2: y+c-pad }));
+  }
+  svg.appendChild(g);
+}
+
+function buildPage(svg, page, idx, plan, opts){
+  var W = CORE.PAGE_W, c = CORE.CELL, side = CORE.COLS && (W - CORE.COLS*c)/2;
+  var depth = Math.max(4, Math.min(60, opts.depth|0 || 18));
+  // 页眉
+  var title = opts.title || '练字帖';
+  var t = svgEl('text', { x: W/2, y: 52, 'text-anchor': 'middle',
+    'font-family': '"Kaiti SC","STKaiti","KaiTi",serif', 'font-size': 26, fill: '#2b2620' });
+  t.textContent = title;
+  svg.appendChild(t);
+  var who = '姓名：' + '\u3000'.repeat(6) + '　日期：' + '\u3000'.repeat(6);
+  if (opts.name) who = '姓名：' + opts.name + '\u3000'.repeat(4) + '　日期：' + '\u3000'.repeat(6);
+  var w = svgEl('text', { x: W/2, y: 80, 'text-anchor': 'middle',
+    'font-family': 'inherit', 'font-size': 13, fill: '#7d766a' });
+  w.textContent = who;
+  svg.appendChild(w);
+  if (idx === 0 && page.length){
+    var cnt = svgEl('text', { x: W - side, y: 80, 'text-anchor': 'end',
+      'font-size': 12, fill: '#a39a8b' });
+    cnt.textContent = '共 ' + state.chars.length + ' 字';
+    svg.appendChild(cnt);
+  }
+  // 分隔细线
+  svg.appendChild(svgEl('line', { x1: side, y1: CORE.TOP + CORE.HEADER_H - 10,
+    x2: W - side, y2: CORE.TOP + CORE.HEADER_H - 10, stroke: '#d8d2c4', 'stroke-width': 1 }));
+  // 格子
+  var top0 = CORE.TOP + CORE.HEADER_H + 4;
+  var type = opts.gridType;
+  for (var i = 0; i < page.length; i++){
+    var col = i % CORE.COLS, row = (i / CORE.COLS) | 0;
+    var x = side + col*c, y = top0 + row*c;
+    drawGrid(svg, x, y, type);
+    if (page[i].trace){
+      var tx = svgEl('text', { x: x + c/2, y: y + c/2, 'text-anchor': 'middle',
+        'dominant-baseline': 'central',
+        'font-family': '"Kaiti SC","STKaiti","KaiTi","Noto Serif SC",serif',
+        'font-size': c*0.74, fill: '#2b2620', opacity: (depth/100).toFixed(2) });
+      tx.textContent = page[i].ch;
+      svg.appendChild(tx);
+    }
+  }
+  // 页码
+  if (plan.pages.length > 1){
+    var pn = svgEl('text', { x: W/2, y: CORE.PAGE_H - 16, 'text-anchor': 'middle',
+      'font-size': 11, fill: '#9a9284' });
+    pn.textContent = (idx+1) + ' / ' + plan.pages.length;
+    svg.appendChild(pn);
+  }
+}
+
+function render(){
+  var stage = $('stage');
+  stage.innerHTML = '';
+  if (!state.chars.length){
+    $('hint').classList.add('show');
+    return;
+  }
+  $('hint').classList.remove('show');
+  var plan = state.plan;
+  for (var p = 0; p < plan.pages.length; p++){
+    var div = document.createElement('div');
+    div.className = 'page';
+    var svg = svgEl('svg', { viewBox: '0 0 ' + CORE.PAGE_W + ' ' + CORE.PAGE_H,
+      'font-family': '-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans SC",sans-serif' });
+    buildPage(svg, plan.pages[p], p, plan, {
+      gridType: $('gridType').value, mode: $('mode').value,
+      repeat: +$('repeat').value, depth: +$('depth').value,
+      title: $('title').value.trim(), name: $('name').value.trim()
+    });
+    div.appendChild(svg);
+    stage.appendChild(div);
+  }
+}
+
+function recompute(keepScroll){
+  var parsed = CORE.parseChars($('chars').value);
+  state.chars = parsed.chars;
+  state.filtered = parsed.filtered;
+  var n = state.chars.length;
+  if (n > 300){ // 上限保护
+    n = 300;
+    state.chars = state.chars.slice(0, 300);
+    toast('生字较多，已取前 300 字生成');
+  }
+  state.plan = CORE.sheetPlan(state.chars, {
+    repeat: +$('repeat').value, mode: $('mode').value
+  });
+  // 统计行
+  var st = $('stats');
+  if (!n){
+    st.innerHTML = '尚无生字——粘贴后自动去重计数';
+  } else {
+    var f = state.filtered ? ' · <span class="warn">已过滤 ' + state.filtered + ' 个非汉字</span>' : '';
+    st.innerHTML = '共 <b>' + n + '</b> 字' + f + ' · 每字 <b>' + state.plan.repeat +
+      '</b> 格 · 合计 <b>' + state.plan.cells.length + '</b> 格 · <b>' +
+      state.plan.pages.length + '</b> 页 A4';
+  }
+  render();
+}
+
+// ---------- 导出 ----------
+var exporting = false;
+function savePngs(){
+  if (exporting) return;
+  if (!state.chars.length){ toast('先粘贴生字再导出'); return; }
+  exporting = true;
+  var pages = document.querySelectorAll('.page svg');
+  var i = 0, base = ($('title').value.trim() || '字帖');
+  (function next(){
+    if (i >= pages.length){ exporting = false; toast('已导出 ' + pages.length + ' 页 PNG'); return; }
+    var svg = pages[i];
+    var xml = new XMLSerializer().serializeToString(svg);
+    var img = new Image();
+    img.onload = function(){
+      var scale = 2, cv = document.createElement('canvas');
+      cv.width = CORE.PAGE_W * scale; cv.height = CORE.PAGE_H * scale;
+      var ctx = cv.getContext('2d');
+      ctx.fillStyle = '#fffdf7';
+      ctx.fillRect(0, 0, cv.width, cv.height);
+      ctx.drawImage(img, 0, 0, cv.width, cv.height);
+      var a = document.createElement('a');
+      a.href = cv.toDataURL('image/png');
+      a.download = base + '-第' + (i+1) + '页.png';
+      a.click();
+      i++;
+      setTimeout(next, 350);
+    };
+    img.onerror = function(){ exporting = false; toast('导出失败，可改用打印存 PDF'); };
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml);
+  })();
+}
+
+// ---------- 自测（#selftest 时触发）----------
+function runSelftest(){
+  var out = [], pass = 0;
+  function A(name, ok, extra){
+    out.push((ok ? 'PASS' : 'FAIL') + ' ' + name + (extra ? ' | ' + extra : ''));
+    if (ok) pass++;
+  }
+  var el = document.getElementById('stResult');
+  if (!el){
+    el = document.createElement('div');
+    el.id = 'stResult';
+    el.style.display = 'none';
+    document.body.appendChild(el);
+  }
+  try {
+    var r1 = CORE.parseChars('春, 夏。秋x!\n冬 春');
+    A('parse dedupe+filter', r1.chars.join('') === '春夏秋冬' && r1.filtered === 4,
+      r1.chars.join('') + '/f' + r1.filtered);
+    A('parse empty', CORE.parseChars('').chars.length === 0 && CORE.parseChars('').filtered === 0);
+    var plan = CORE.sheetPlan(['甲','乙'], { repeat: 6, mode: 'alt' });
+    A('plan cells', plan.cells.length === 12, String(plan.cells.length));
+    A('plan trace alt', plan.cells[0].trace === true && plan.cells[1].trace === false);
+    var pt = CORE.sheetPlan(['甲'], { repeat: 3, mode: 'trace' });
+    A('plan trace all', pt.cells.every(function(c){ return c.trace; }));
+    var pb = CORE.sheetPlan(['甲'], { repeat: 3, mode: 'blank' });
+    A('plan blank none', pb.cells.every(function(c){ return !c.trace; }));
+    A('perPage math', CORE.PER_PAGE === CORE.COLS * CORE.ROWS,
+      CORE.PER_PAGE + '=' + CORE.COLS + '*' + CORE.ROWS);
+    var many = [];
+    for (var i = 0; i < CORE.PER_PAGE + 5; i++) many.push('字');
+    var pm = CORE.sheetPlan(many, { repeat: 1, mode: 'blank' });
+    A('paging', pm.pages.length === 2 && pm.pages[1].length === 5,
+      pm.pages.length + 'p/' + pm.pages[1].length);
+    // DOM 路径：载入示例并断言格子渲染
+    $('sample').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    var cellsRendered = document.querySelectorAll('.page rect').length;
+    A('dom cells', cellsRendered === state.plan.cells.length,
+      cellsRendered + ' vs ' + state.plan.cells.length);
+    var traced = document.querySelectorAll('.page svg text[opacity]').length;
+    A('dom trace chars', traced > 0, String(traced));
+    $('mode').value = 'blank';
+    recompute();
+    var traced2 = document.querySelectorAll('.page svg text[opacity]').length;
+    A('dom blank mode', traced2 === 0, String(traced2));
+    $('mode').value = 'alt';
+    recompute();
+    var noOverflow = document.documentElement.scrollWidth <= window.innerWidth + 2;
+    A('no h-overflow', noOverflow, document.documentElement.scrollWidth + '/' + window.innerWidth);
+    A('stats text', $('stats').textContent.indexOf('字') >= 0, $('stats').textContent);
+  } catch (e){
+    document.title = 'ST-THROW ' + (e && e.message || e);
+    el.textContent = 'ST-THROW\n' + (e && e.stack || e);
+    return;
+  }
+  var summary = 'ST ' + pass + '/' + out.length;
+  document.title = pass === out.length ? summary + ' PASS' : summary + ' FAIL';
+  el.textContent = out.join('\n');
+}
+
+// ---------- 接线 ----------
+var SAMPLE = '天地人你我他一二三四五上下口目耳手足坐立走在草长虫山水里白云朋友春青蛙夏穿衣秋游冬雪';
+$('sample').addEventListener('click', function(){
+  $('chars').value = SAMPLE;
+  recompute();
+  toast('已载入示例生字');
+});
+$('chars').addEventListener('input', recompute);
+$('gridType').addEventListener('change', function(){ if (state.chars.length) render(); });
+$('mode').addEventListener('change', recompute);
+$('title').addEventListener('input', function(){ if (state.chars.length) render(); });
+$('name').addEventListener('input', function(){ if (state.chars.length) render(); });
+$('repeat').addEventListener('input', function(){
+  $('repeatV').textContent = $('repeat').value + ' 遍';
+  recompute();
+});
+$('depth').addEventListener('input', function(){
+  $('depthV').textContent = $('depth').value + '%';
+  if (state.chars.length) render();
+});
+$('printBtn').addEventListener('click', function(){
+  if (!state.chars.length){ toast('先粘贴生字再打印'); return; }
+  window.print();
+});
+$('pngBtn').addEventListener('click', savePngs);
+if (location.hash === '#selftest'){
+  runSelftest();
+}
+</script>
+</body>
+</html>
