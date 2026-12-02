@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>BONUSTRAP · 年终奖避坑台</title>
+<meta name="description" content="输入年终奖和年收入结构，即刻对比单独计税与并入综合哪个到手多，悬崖曲线标出多发反而少拿的盲区。纯本地计算，零上传。">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧧</text></svg>">
+<style>
+:root{
+  --bg:#0d1117;--panel:#161b22;--panel2:#1c2129;--fg:#e6edf3;--mut:#8b949e;
+  --line:#21262d;--acc:#58a6ff;--good:#3fb950;--bad:#f85149;--warn:#d29922;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{background:var(--bg);color:var(--fg);
+  font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans SC",sans-serif;
+  padding:max(20px,env(safe-area-inset-top)) 14px max(40px,env(safe-area-inset-bottom))}
+main{max-width:760px;margin:0 auto}
+h1{font-size:22px;letter-spacing:.5px}
+h1 .zh{color:var(--acc)}
+.sub{color:var(--mut);font-size:13px;margin:6px 0 4px}
+.note{color:var(--mut);font-size:12px;margin-bottom:18px}
+.note b{color:var(--warn);font-weight:600}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:14px}
+h2{font-size:13px;color:var(--mut);font-weight:600;letter-spacing:1px;margin-bottom:10px;text-transform:uppercase}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media (max-width:560px){.grid{grid-template-columns:1fr}}
+.field label{display:block;font-size:12.5px;color:var(--mut);margin-bottom:4px}
+.field label i{font-style:normal;color:#6e7681}
+.field input[type=number]{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;
+  color:var(--fg);font-size:17px;padding:9px 12px;font-variant-numeric:tabular-nums;outline:none}
+.field input[type=number]:focus{border-color:var(--acc)}
+.field .hint{font-size:11.5px;color:#6e7681;margin-top:3px}
+.bonus-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.bonus-row input{flex:1;min-width:160px}
+.err{color:var(--bad);font-size:12.5px;margin-top:6px;display:none}
+.err.show{display:block}
+.vs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+@media (max-width:560px){.vs{grid-template-columns:1fr}}
+.plan{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px 14px;position:relative}
+.plan.win{border-color:var(--good);box-shadow:0 0 0 1px var(--good)}
+.plan .tag{font-size:12px;color:var(--mut)}
+.plan .name{font-weight:700;font-size:15px;margin:2px 0 6px}
+.plan .net{font-size:26px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:.5px}
+.plan.win .net{color:var(--good)}
+.plan .tax{font-size:12px;color:var(--mut);margin-top:2px}
+.badge{position:absolute;top:10px;right:12px;font-size:11px;color:var(--good);background:rgba(63,185,80,.12);
+  border:1px solid var(--good);border-radius:999px;padding:2px 9px}
+.badge.lose{color:var(--mut);background:transparent;border-color:var(--line)}
+.verdict{margin-top:12px;background:var(--panel2);border:1px dashed #30363d;border-radius:10px;padding:10px 14px;font-size:13.5px}
+.verdict b{color:var(--good)}
+.verdict .trapwarn{color:var(--bad);font-weight:700}
+.slider-wrap{margin-top:12px}
+.slider-wrap input[type=range]{width:100%;accent-color:var(--acc);height:28px}
+.chart-box{position:relative}
+svg{display:block;width:100%;height:auto;touch-action:none}
+.axis{font-size:10px;fill:#8b949e;font-family:ui-monospace,Menlo,monospace}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin-top:8px}
+.legend span::before{content:"";display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px}
+.legend .la::before{background:var(--acc)}
+.legend .lb::before{background:var(--warn)}
+.legend .lz::before{background:var(--bad);opacity:.35;height:10px}
+.trapbar{background:var(--bad);color:#fff;font-size:12.5px;font-weight:700;border-radius:8px;
+  padding:8px 12px;margin-top:10px;display:none}
+.trapbar.show{display:block}
+table{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
+th{color:var(--mut);font-weight:600;text-align:left;padding:5px 6px;border-bottom:1px solid var(--line)}
+td{padding:5px 6px;border-bottom:1px solid var(--line)}
+tr.hit td{background:rgba(248,81,73,.10)}
+td.num{text-align:right}
+tr.hit td:first-child::after{content:" ← 你的位置";color:var(--bad);font-size:11px}
+.split-row{display:flex;align-items:center;gap:10px;font-size:13px;flex-wrap:wrap;margin-top:4px}
+.split-row b{font-variant-numeric:tabular-nums}
+.split-out{margin-top:10px;background:var(--panel2);border-radius:10px;padding:10px 14px;font-size:13.5px}
+.split-out b{color:var(--good)}
+.btn{display:inline-flex;align-items:center;gap:6px;background:var(--panel2);border:1px solid var(--line);
+  color:var(--fg);border-radius:8px;padding:8px 16px;font-size:13.5px;cursor:pointer;margin-top:10px}
+.btn:hover{border-color:var(--acc);color:var(--acc)}
+.btn:active{transform:scale(.97)}
+.toast{position:fixed;left:50%;bottom:max(24px,env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);
+  background:#30363d;color:var(--fg);border-radius:8px;padding:8px 18px;font-size:13px;opacity:0;pointer-events:none;
+  transition:all .25s;z-index:9}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+details{margin-top:10px;color:var(--mut);font-size:12px}
+summary{cursor:pointer;font-size:12px}
+details li{margin-left:18px;margin-top:3px}
+</style>
+</head>
+<body>
+<main>
+<h1>🧧 BONUSTRAP <span class="zh">年终奖避坑台</span></h1>
+<p class="sub">多发一元、少拿千元——年终奖计税不是平滑曲线，是带悬崖的。输入数字，看清楚该单独计税还是并入综合、现在站在悬崖哪一侧。</p>
+<p class="note">按现行个人所得税率表与「全年一次性奖金」单独计税延续政策估算 · 全程本地计算，<b>数据不出浏览器</b></p>
+
+<div class="card">
+  <h2>① 输入三个数</h2>
+  <div class="grid">
+    <div class="field">
+      <label>年终奖（税前，元）</label>
+      <div class="bonus-row">
+        <input id="bonus" type="number" min="0" step="100" placeholder="如 60000" inputmode="decimal">
+      </div>
+      <div class="slider-wrap">
+        <input id="bonusSlider" type="range" min="0" max="1000000" step="100" value="60000">
+        <div class="hint">拖动滑杆看曲线怎么走 · 数字框可输入更大金额</div>
+      </div>
+    </div>
+    <div class="field">
+      <label>税前年薪 <i>（不含年终奖，全年合计，元）</i></label>
+      <input id="salary" type="number" min="0" step="1000" placeholder="如 300000" inputmode="decimal">
+      <div class="hint">月薪 × 12 即可</div>
+    </div>
+    <div class="field">
+      <label>全年五险一金 <i>（个人缴纳部分，元）</i></label>
+      <input id="ins" type="number" min="0" step="100" placeholder="如 30000" inputmode="decimal">
+      <div class="hint">不确定可先填 0，只影响粗略对比</div>
+    </div>
+    <div class="field">
+      <label>全年专项附加扣除 <i>（元）</i></label>
+      <input id="deduct" type="number" min="0" step="100" placeholder="如 24000" inputmode="decimal">
+      <div class="hint">房贷/房租、子女教育、赡养老人等加总</div>
+    </div>
+  </div>
+  <div class="err" id="errBox"></div>
+</div>
+
+<div class="card">
+  <h2>② 两种方案，哪个到手多</h2>
+  <div class="vs">
+    <div class="plan" id="planA">
+      <div class="tag">方案 A</div>
+      <div class="name">年终奖单独计税</div>
+      <div class="net" id="netA">—</div>
+      <div class="tax" id="taxA">—</div>
+      <span class="badge lose" id="badgeA">较优</span>
+    </div>
+    <div class="plan" id="planB">
+      <div class="tag">方案 B</div>
+      <div class="name">并入综合所得</div>
+      <div class="net" id="netB">—</div>
+      <div class="tax" id="taxB">—</div>
+      <span class="badge lose" id="badgeB">较优</span>
+    </div>
+  </div>
+  <div class="verdict" id="verdict">填入数字即刻对比。</div>
+</div>
+
+<div class="card chart-box">
+  <h2>③ 到手曲线 · 悬崖在哪</h2>
+  <svg id="chart" viewBox="0 0 720 300" role="img" aria-label="税后到手随年终奖变化的悬崖曲线"></svg>
+  <div class="legend">
+    <span class="la">A 单独计税到手</span>
+    <span class="lb">B 并入综合到手</span>
+    <span class="lz">盲区：多发反而少拿</span>
+  </div>
+  <div class="trapbar" id="trapBar"></div>
+</div>
+
+<div class="card">
+  <h2>④ 六大盲区对照表 <i style="color:#6e7681;font-weight:400">（单独计税口径）</i></h2>
+  <div style="overflow-x:auto">
+  <table id="trapTable">
+    <thead><tr><th>年终奖区间（元）</th><th class="num">区间顶端到手</th><th class="num">比区间底端到手还少</th><th>一句话</th></tr></thead>
+    <tbody id="trapBody"></tbody>
+  </table>
+  </div>
+</div>
+
+<div class="card">
+  <h2>⑤ 拆分实验室 · 也许都不选才最优</h2>
+  <p style="font-size:13px;color:var(--mut)">「全年一次性奖金」单独计税一年只能用一次，其余部分并入综合。<b style="color:var(--fg)">拆着发</b>常常比整笔二选一更划算。</p>
+  <div class="split-row">
+    <span>单独计税部分</span>
+    <input id="splitSlider" type="range" min="0" max="1000" step="1" value="500" style="flex:1;min-width:140px">
+    <span><b id="splitVal">—</b> / <span id="splitTotal">—</span></span>
+  </div>
+  <div class="split-out" id="splitOut">—</div>
+</div>
+
+<button class="btn" id="copyBtn">📋 一键复制结论卡</button>
+<details>
+  <summary>口径与简化假设</summary>
+  <ul>
+    <li>综合所得应纳税所得额 = 税前年薪 − 60000 基本减除 − 五险一金（个人部分）− 专项附加扣除，可为负（负数表示扣除额度有富余）。</li>
+    <li>年终奖单独计税：按奖金 ÷ 12 套用月度税率表，奖金全额 × 税率 − 速算扣除数（财政部全年一次性奖金政策，延续至 2027 年底）。</li>
+    <li>不涵盖劳务报酬、稿酬、股权激励等其他所得口径；五险一金、专项附加按全年整数估计。</li>
+    <li>本工具为估算参考，不构成税务建议，实际以单位申报与汇算清缴为准。</li>
+  </ul>
+</details>
+</main>
+<div class="toast" id="toast">已复制</div>
+
+<script>
+"use strict";
+/* ---------- 税率表 ---------- */
+// 年度综合所得税率表（应纳税所得额 ≤ lim 用该档）
+var ANNUAL = [
+  {lim:36000,   r:0.03, q:0},
+  {lim:144000,  r:0.10, q:2520},
+  {lim:300000,  r:0.20, q:16920},
+  {lim:420000,  r:0.25, q:31920},
+  {lim:660000,  r:0.30, q:52920},
+  {lim:960000,  r:0.35, q:85920},
+  {lim:Infinity,r:0.45, q:181920}
+];
+// 月度税率表（年终奖 ÷ 12 落档，奖金全额计税）
+var MONTHLY = [
+  {lim:36000,   r:0.03, q:0},
+  {lim:144000,  r:0.10, q:210},
+  {lim:300000,  r:0.20, q:1410},
+  {lim:420000,  r:0.25, q:2660},
+  {lim:660000,  r:0.30, q:4410},
+  {lim:960000,  r:0.35, q:7160},
+  {lim:Infinity,r:0.45, q:15160}
+];
+function pick(tbl, x){
+  for (var i = 0; i < tbl.length; i++) if (x <= tbl[i].lim) return tbl[i];
+  return tbl[tbl.length - 1];
+}
+function annualTax(t){ // 综合所得税（应纳税所得额，可为负→0）
+  var t2 = Math.max(0, t), b = pick(ANNUAL, t2);
+  return t2 * b.r - b.q;
+}
+function bonusTax(b){ // 全年一次性奖金税
+  var b2 = Math.max(0, b), m = pick(MONTHLY, b2);
+  return b2 * m.r - m.q;
+}
+/* ---------- 盲区求解：单独计税在边界 B1 处的净额，向上找到净额追平的点 ---------- */
+function singleNet(b){ return Math.max(0, b) - bonusTax(b); }
+var TRAP_BOUNDS = [36000, 144000, 300000, 420000, 660000, 960000];
+function trapZones(){
+  var zones = [];
+  for (var i = 0; i < TRAP_BOUNDS.length; i++){
+    var b1 = TRAP_BOUNDS[i];
+    var net1 = singleNet(b1); // 边界底端到手（此档内最高到手）
+    var m = pick(MONTHLY, b1 + 1); // 越界后档位
+    // 解 b*(1-r2)+q2 = net1 → b = (net1-q2)/(1-r2)
+    var b2 = (net1 - m.q) / (1 - m.r);
+    if (b2 > b1 + 1) zones.push({lo: b1, hi: b2, netAtLo: net1});
+  }
+  return zones;
+}
+var ZONES = trapZones();
+
+/* ---------- 主体状态 ---------- */
+var S = {bonus: 60000, salary: 0, ins: 0, deduct: 0, tRaw: 0};
+
+function num(id, fallback){
+  var v = parseFloat(document.getElementById(id).value);
+  return isFinite(v) ? v : fallback;
+}
+function fmt(n){ return Math.round(n).toLocaleString("zh-CN"); }
+
+function compute(){
+  S.salary = Math.max(0, num("salary", 0));
+  S.ins = Math.max(0, num("ins", 0));
+  S.deduct = Math.max(0, num("deduct", 0));
+  var b = num("bonus", NaN);
+  var errBox = document.getElementById("errBox");
+  if (!isFinite(b) || b <= 0){
+    errBox.textContent = "先填一个大于 0 的年终奖金额（纯数字，单位元）";
+    errBox.classList.add("show");
+    document.getElementById("verdict").textContent = "填入数字即刻对比。";
+    document.getElementById("netA").textContent = "—";
+    document.getElementById("netB").textContent = "—";
+    document.getElementById("taxA").textContent = "—";
+    document.getElementById("taxB").textContent = "—";
+    document.getElementById("planA").classList.remove("win");
+    document.getElementById("planB").classList.remove("win");
+    document.getElementById("badgeA").textContent = "较优";
+    document.getElementById("badgeB").textContent = "较优";
+    document.getElementById("badgeA").className = "badge lose";
+    document.getElementById("badgeB").className = "badge lose";
+    document.getElementById("trapBar").className = "trapbar";
+    document.getElementById("trapBar").innerHTML = "";
+    document.getElementById("splitOut").innerHTML = "先填入大于 0 的年终奖金额，再看拆分建议。";
+    drawChart(null);
+    return;
+  }
+  if (b > 99999999){ b = 99999999; }
+  errBox.classList.remove("show");
+  S.bonus = b;
+
+  // 综合所得应纳税所得额（不含年终奖，可为负）
+  S.tRaw = S.salary - 60000 - S.ins - S.deduct;
+
+  // 方案 A：单独计税
+  var taxA = annualTax(S.tRaw) + bonusTax(b);
+  // 方案 B：并入综合
+  var taxB = annualTax(S.tRaw + b);
+  var base = S.salary + b - S.ins; // 同一基线：税前合计 − 个人社保
+  var netA = base - taxA, netB = base - taxB;
+
+  document.getElementById("netA").textContent = "¥" + fmt(netA);
+  document.getElementById("netB").textContent = "¥" + fmt(netB);
+  document.getElementById("taxA").textContent = "全年合计缴税 ¥" + fmt(taxA) + "（年终奖部分 ¥" + fmt(bonusTax(b)) + "）";
+  document.getElementById("taxB").textContent = "全年合计缴税 ¥" + fmt(taxB) + "（含并入部分）";
+
+  var winA = netA >= netB;
+  var pa = document.getElementById("planA"), pb = document.getElementById("planB");
+  pa.classList.toggle("win", winA); pb.classList.toggle("win", !winA);
+  document.getElementById("badgeA").className = "badge" + (winA ? "" : " lose");
+  document.getElementById("badgeB").className = "badge" + (winA ? " lose" : "");
+  document.getElementById("badgeA").textContent = winA ? "✓ 较优" : "较优";
+  document.getElementById("badgeB").textContent = winA ? "较优" : "✓ 较优";
+
+  // 结论文案
+  var diff = Math.abs(netA - netB);
+  var v = winA
+    ? "选 <b>方案 A 单独计税</b>：比并入综合多拿 <b>¥" + fmt(diff) + "</b>。"
+    : "选 <b>方案 B 并入综合</b>：比单独计税多拿 <b>¥" + fmt(diff) + "</b>。";
+  if (S.tRaw <= 0){
+    v += " 你的综合所得扣除还有富余，并入综合后年终奖基本免税——别忘了确认扣除都申报了。";
+  }
+  // 盲区检测（按当前奖金，两种口径都查）
+  var hitA = null, hitB = null;
+  for (var i = 0; i < ZONES.length; i++){
+    if (b > ZONES[i].lo && b <= ZONES[i].hi){ hitA = ZONES[i]; break; }
+  }
+  // B 口径悬崖：T+bonus 落在年度表边界回退区
+
+  function mergedNet(bb){ return (S.salary + bb - S.ins) - annualTax(S.tRaw + bb); }
+  var nb1 = null;
+  for (var k = 0; k < ANNUAL.length - 1; k++){
+    var L = ANNUAL[k].lim - S.tRaw; // 对应的奖金落点
+    if (L > 0 && b > L && b <= L + 1000000){
+      var netL = mergedNet(L);
+      if (mergedNet(b) < netL){ var b2 = L; while (mergedNet(b2) < netL && b2 < L + 2000000) b2 += 100; if (mergedNet(b) < netL) { nb1 = {lo: L, hi: b2}; } break; }
+    }
+  }
+  var tb2 = document.getElementById("trapBar");
+  if (hitA){
+    var safer = Math.round(hitA.lo);
+    var betterUp = Math.round(hitA.hi);
+    tb2.innerHTML = "⚠️ 盲区警报：¥" + fmt(hitA.lo) + " 是这道悬崖的安全点——你现在多发 " + fmt(b - hitA.lo) +
+      " 元，到手反而比发 ¥" + fmt(hitA.lo) + " 少 ¥" + fmt(hitA.netAtLo - singleNet(b)) + "。要么降到 " + fmt(safer) + "，要么加到 " + fmt(betterUp) + " 以上。";
+    tb2.classList.add("show");
+    v = '<span class="trapwarn">⚠️ 你正站在悬崖里！</span>' + v;
+  } else if (nb1){
+    tb2.innerHTML = "⚠️ 并入口径提示：当前金额落在综合所得的税率跳档回退区（约 ¥" + fmt(nb1.lo) + "–" + fmt(nb1.hi) + "），同样存在多发少拿。";
+    tb2.classList.add("show");
+  } else {
+    tb2.className = "trapbar";
+    tb2.innerHTML = "";
+  }
+  document.getElementById("verdict").innerHTML = v;
+
+  drawChart({netA: netA, netB: netB, b: b});
+  renderTraps(b);
+  renderSplit();
+}
+
+/* ---------- 悬崖曲线 ---------- */
+function drawChart(cur){
+  var svg = document.getElementById("chart");
+  var W = 720, H = 300, padL = 56, padR = 12, padT = 14, padB = 30;
+  var iw = W - padL - padR, ih = H - padT - padB;
+  var xmax = 1000000;
+  if (cur && cur.b > xmax * 0.7) xmax = Math.ceil(cur.b * 1.15 / 100000) * 100000;
+  // 采样两条曲线的净额（含全部税）
+  function netA(b){ return (S.salary + b - S.ins) - annualTax(S.tRaw) - bonusTax(b); }
+  function netB(b){ return (S.salary + b - S.ins) - annualTax(S.tRaw + b); }
+  var N = 220, ptsA = [], ptsB = [], ymin = Infinity, ymax = -Infinity;
+  for (var i = 0; i <= N; i++){
+    var bx = xmax * i / N;
+    var a = netA(bx), c = netB(bx);
+    ptsA.push([bx, a]); ptsB.push([bx, c]);
+    if (a < ymin) ymin = a; if (a > ymax) ymax = a;
+    if (c < ymin) ymin = c; if (c > ymax) ymax = c;
+  }
+  if (cur){ if (cur.netA < ymin) ymin = cur.netA; if (cur.netA > ymax) ymax = cur.netA;
+            if (cur.netB < ymin) ymin = cur.netB; if (cur.netB > ymax) ymax = cur.netB; }
+  ymin = Math.max(0, Math.floor(ymin / 100000) * 100000 - 50000);
+  ymax = Math.ceil(ymax / 100000) * 100000 + 50000;
+  function X(b){ return padL + iw * b / xmax; }
+  function Y(v){ return padT + ih * (1 - (v - ymin) / (ymax - ymin || 1)); }
+  function path(pts){
+    var d = "";
+    for (var i = 0; i < pts.length; i++) d += (i ? "L" : "M") + X(pts[i][0]).toFixed(1) + "," + Y(pts[i][1]).toFixed(1);
+    return d;
+  }
+  function kfmt(v){
+    if (v >= 10000) return (v / 10000) + "万";
+    return v >= 1000 ? (v/1000) + "k" : "" + v;
+  }
+  var s = "";
+  // 网格与坐标
+  for (var g = 0; g <= 4; g++){
+    var gy = padT + ih * g / 4, gv = ymax - (ymax - ymin) * g / 4;
+    s += '<line x1="'+padL+'" y1="'+gy+'" x2="'+(W-padR)+'" y2="'+gy+'" stroke="#21262d"/>';
+    s += '<text class="axis" x="'+(padL-6)+'" y="'+(gy+3)+'" text-anchor="end">'+kfmt(Math.round(gv/1000)*1000)+'</text>';
+  }
+  for (var t = 0; t <= 5; t++){
+    var gx = padL + iw * t / 5, gv2 = xmax * t / 5;
+    s += '<text class="axis" x="'+gx+'" y="'+(H-10)+'" text-anchor="middle">'+kfmt(Math.round(gv2/10000)*10000)+'</text>';
+  }
+  // 盲区阴影（A 口径）
+  for (var z = 0; z < ZONES.length; z++){
+    var zz = ZONES[z]; if (zz.lo > xmax) continue;
+    var x1 = X(zz.lo), x2 = X(Math.min(zz.hi, xmax));
+    s += '<rect x="'+x1.toFixed(1)+'" y="'+padT+'" width="'+Math.max(0,x2-x1).toFixed(1)+'" height="'+ih+'" fill="#f85149" opacity="0.13"/>';
+    if (x2 - x1 > 26) s += '<text class="axis" x="'+((x1+x2)/2).toFixed(1)+'" y="'+(padT+12)+'" text-anchor="middle" fill="#f85149">盲区</text>';
+  }
+  // B 口径悬崖竖虚线
+  for (var k2 = 0; k2 < ANNUAL.length - 1; k2++){
+    var L = ANNUAL[k2].lim - S.tRaw;
+    if (L > 0 && L <= xmax && S.tRaw > 0){
+      s += '<line x1="'+X(L).toFixed(1)+'" y1="'+padT+'" x2="'+X(L).toFixed(1)+'" y2="'+(padT+ih)+'" stroke="#d29922" stroke-dasharray="3 4" opacity="0.6"/>';
+    }
+  }
+  // 曲线
+  s += '<path d="' + path(ptsB) + '" fill="none" stroke="#d29922" stroke-width="2" opacity="0.9"/>';
+  s += '<path d="' + path(ptsA) + '" fill="none" stroke="#58a6ff" stroke-width="2.5"/>';
+  // 当前位置
+  if (cur && cur.b > 0){
+    var cx = X(cur.b);
+    s += '<line x1="'+cx.toFixed(1)+'" y1="'+padT+'" x2="'+cx.toFixed(1)+'" y2="'+(padT+ih)+'" stroke="#e6edf3" opacity="0.35"/>';
+    s += '<circle cx="'+cx.toFixed(1)+'" cy="'+Y(cur.netA).toFixed(1)+'" r="5" fill="#58a6ff" stroke="#0d1117" stroke-width="2"/>';
+    s += '<circle cx="'+cx.toFixed(1)+'" cy="'+Y(cur.netB).toFixed(1)+'" r="5" fill="#d29922" stroke="#0d1117" stroke-width="2"/>';
+  }
+  // 轴标签
+  s += '<text class="axis" x="'+(padL + iw/2)+'" y="'+(H-0)+'" text-anchor="middle" transform="translate(0,-18)">年终奖（元）→</text>';
+  svg.innerHTML = s;
+}
+
+/* ---------- 盲区表 ---------- */
+function renderTraps(b){
+  var rows = "";
+  for (var i = 0; i < ZONES.length; i++){
+    var z = ZONES[i];
+    var hit = b > z.lo && b <= z.hi;
+    rows += '<tr class="' + (hit ? "hit" : "") + '"><td>¥' + fmt(z.lo + 1) + " ~ " + fmt(Math.round(z.hi)) +
+      '</td><td class="num">¥' + fmt(singleNet(z.hi)) +
+      '</td><td class="num">¥' + fmt(z.netAtLo - singleNet(z.hi)) +
+      '</td><td style="color:var(--mut)">发到 ' + fmt(z.lo) + ' 为止最安全</td></tr>';
+  }
+  document.getElementById("trapBody").innerHTML = rows;
+}
+
+/* ---------- 拆分实验室 ---------- */
+function splitNet(b1){ // b1 单独计税，其余并入
+  var rest = S.bonus - b1;
+  return (S.salary + S.bonus - S.ins) - annualTax(S.tRaw) - bonusTax(b1) - (annualTax(S.tRaw + rest) - annualTax(S.tRaw));
+}
+function bestSplit(){
+  var best = {b1: 0, net: -Infinity};
+  var cand = [0];
+  // 关键落点：月度表边界与年度表边界 - tRaw
+  var i, j;
+  for (i = 0; i < TRAP_BOUNDS.length; i++){
+    for (j = -1; j <= 1; j++){
+      var c = TRAP_BOUNDS[i] + j;
+      if (c >= 0 && c <= S.bonus) cand.push(c);
+    }
+  }
+  for (i = 0; i < ANNUAL.length - 1; i++){
+    var L = ANNUAL[i].lim - S.tRaw;
+    if (L >= 0 && L <= S.bonus) cand.push(L);
+    var L2 = ANNUAL[i].lim - S.tRaw - 1;
+    if (L2 >= 0 && L2 <= S.bonus) cand.push(L2);
+  }
+  cand.push(S.bonus);
+  // 粗扫
+  for (i = 0; i <= 100; i++) cand.push(Math.round(S.bonus * i / 100));
+  for (i = 0; i < cand.length; i++){
+    var n = splitNet(cand[i]);
+    if (n > best.net) best = {b1: cand[i], net: n};
+  }
+  return best;
+}
+function renderSplit(){
+  var total = S.bonus;
+  var sl = document.getElementById("splitSlider");
+  sl.max = Math.max(1, Math.round(total / 100));
+  var v = Math.min(parseFloat(sl.value) || 0, Math.round(total / 100));
+  var b1 = Math.round(v * 100);
+  document.getElementById("splitVal").textContent = "¥" + fmt(b1);
+  document.getElementById("splitTotal").textContent = "¥" + fmt(total);
+  var best = bestSplit();
+  var cur = splitNet(b1);
+  var pureA = (S.salary + total - S.ins) - annualTax(S.tRaw) - bonusTax(total);
+  var pureB = (S.salary + total - S.ins) - annualTax(S.tRaw + total);
+  var gain = best.net - Math.max(pureA, pureB);
+  var out = "当前拆分（单独 ¥" + fmt(b1) + " + 并入 ¥" + fmt(total - b1) + "）到手 <b>¥" + fmt(cur) + "</b>。";
+  if (gain > 0){
+    out += "<br>💡 最优拆法：单独计税 <b>¥" + fmt(best.b1) + "</b>、其余 ¥" + fmt(total - best.b1) + " 并入综合 → 到手 <b>¥" + fmt(best.net) + "</b>，比整笔二选一多拿 <b>¥" + fmt(gain) + "</b>。";
+  } else {
+    out += "<br>💡 这笔奖金整发更划算，不需要拆分。";
+  }
+  document.getElementById("splitOut").innerHTML = out;
+}
+
+/* ---------- 交互绑定 ---------- */
+var bonusInput = document.getElementById("bonus");
+var bonusSlider = document.getElementById("bonusSlider");
+function syncFromSlider(){
+  bonusInput.value = bonusSlider.value;
+  compute();
+}
+bonusSlider.addEventListener("input", syncFromSlider);
+bonusInput.addEventListener("input", function(){
+  var v = parseFloat(bonusInput.value);
+  if (isFinite(v) && v >= 0 && v <= 1000000) bonusSlider.value = v;
+  compute();
+});
+["salary", "ins", "deduct"].forEach(function(id){
+  document.getElementById(id).addEventListener("input", compute);
+});
+document.getElementById("splitSlider").addEventListener("input", renderSplit);
+
+/* 图表触屏拖动：按横坐标反推奖金 */
+var chartEl = document.getElementById("chart");
+function chartDrag(ev){
+  var r = chartEl.getBoundingClientRect();
+  var cx = (ev.touches ? ev.touches[0].clientX : ev.clientX);
+  var rel = (cx - r.left) / r.width; // 0..1（viewBox 宽 720）
+  var padLf = 56 / 720, padRf = 708 / 720;
+  var frac = Math.min(1, Math.max(0, (rel - padLf) / (padRf - padLf)));
+  var xmax = bonusSlider.max === "1000000" && parseFloat(bonusInput.value) <= 700000 ? 1000000
+             : Math.ceil(Math.max(parseFloat(bonusInput.value) || 0, 1000000) * 1.15 / 100000) * 100000;
+  var b = Math.round(frac * xmax / 100) * 100;
+  b = Math.min(99999999, Math.max(0, b));
+  bonusInput.value = b;
+  if (b <= 1000000) bonusSlider.value = Math.min(1000000, b);
+  compute();
+}
+chartEl.addEventListener("pointerdown", function(ev){ chartDrag(ev); chartEl.setPointerCapture(ev.pointerId); });
+chartEl.addEventListener("pointermove", function(ev){ if (ev.buttons > 0 || ev.pointerType === "touch") chartDrag(ev); });
+
+/* 结论卡复制 */
+document.getElementById("copyBtn").addEventListener("click", function(){
+  var t = document.getElementById("verdict") ? document.getElementById("verdict").textContent : "";
+  var lines = [];
+  lines.push("🧧 年终奖避坑台测算");
+  lines.push("年终奖 ¥" + fmt(S.bonus) + "｜税前年薪(不含奖) ¥" + fmt(S.salary));
+  var na = document.getElementById("netA").textContent, nb = document.getElementById("netB").textContent;
+  lines.push("方案A 单独计税到手：" + na);
+  lines.push("方案B 并入综合到手：" + nb);
+  lines.push(t.replace(/\s+/g, " "));
+  var so = document.getElementById("splitOut");
+  if (so) lines.push("拆分建议：" + so.textContent.replace(/\s+/g, " "));
+  lines.push("— BONUSTRAP 本地估算，仅供参考");
+  var text = lines.join("\n");
+  function fallback(){
+    var ta = document.createElement("textarea");
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); toast("已复制"); } catch(e){ toast("复制失败，请手动选择"); }
+    document.body.removeChild(ta);
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(function(){ toast("已复制"); }, fallback);
+  } else fallback();
+});
+function toast(msg){
+  var t = document.getElementById("toast");
+  t.textContent = msg; t.classList.add("show");
+  clearTimeout(t._h); t._h = setTimeout(function(){ t.classList.remove("show"); }, 1600);
+}
+
+/* ---------- 自测 ---------- */
+(function selftest(){
+  var ok = true;
+  function eq(a, b, msg){ if (Math.abs(a - b) > 0.51){ ok = false; console.error("SELFTEST FAIL", msg, a, b); } }
+  eq(bonusTax(36000), 1080, "36000→1080");
+  eq(bonusTax(36001), 3390.1, "36001→3390.1");
+  eq(bonusTax(144000), 14190, "144000→14190");
+  eq(annualTax(36000), 1080, "annual 36000");
+  eq(annualTax(144000), 11880, "annual 144000");
+  eq(annualTax(-5000), 0, "negative taxable");
+  var z = ZONES[0];
+  eq(z.lo, 36000, "zone0 lo");
+  eq(singleNet(36000), 34920, "net at 36000");
+  eq(Math.round(z.hi * 100) / 100, 38566.67, "zone0 hi");
+  console.log(ok ? "SELFTEST PASS (" + ZONES.length + " trap zones)" : "SELFTEST FAILED");
+})();
+
+/* 初始演示值 */
+document.getElementById("salary").value = 300000;
+document.getElementById("ins").value = 30000;
+document.getElementById("deduct").value = 24000;
+bonusInput.value = 60000; bonusSlider.value = 60000;
+compute();
+</script>
+</body>
+</html>
