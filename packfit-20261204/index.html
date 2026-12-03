@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PACKFIT · 行李箱装箱沙盘</title>
+<meta name="description" content="输入箱子内径与行李清单，即刻画出分层装箱沙盘：每层放什么、层高多少、深度用掉多少，塞不下时诊断谁被挤出、换大箱能否救场。纯本地零上传。">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧳</text></svg>">
+<style>
+:root{--bg:#0d1117;--fg:#e6edf3;--mut:#8b949e;--line:#21262d;--acc:#58a6ff;
+--ok:#3fb950;--warn:#d29922;--bad:#f85149;--card:#10161d}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans SC",sans-serif;
+padding:max(20px,env(safe-area-inset-top)) 14px max(36px,env(safe-area-inset-bottom))}
+main{max-width:1060px;margin:0 auto}
+h1{font-size:21px;letter-spacing:.5px}
+h1 i{font-style:normal;color:var(--mut);font-weight:400;font-size:14px;margin-left:8px}
+.sub{color:var(--mut);font-size:13px;margin:4px 0 18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px}
+.card h2{font-size:14px;color:var(--mut);font-weight:600;margin-bottom:10px;letter-spacing:.5px}
+.grid{display:grid;grid-template-columns:340px 1fr;gap:14px;align-items:start}
+@media(max-width:900px){.grid{grid-template-columns:1fr}}
+.boxes{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.chip{border:1px solid var(--line);background:#161b22;color:var(--fg);border-radius:999px;
+padding:5px 13px;font-size:13px;cursor:pointer;user-select:none}
+.chip.on{background:var(--acc);border-color:var(--acc);color:#04121f;font-weight:600}
+.dims{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.dims label{font-size:12.5px;color:var(--mut)}
+.dims input{width:72px;background:#161b22;border:1px solid var(--line);border-radius:7px;
+color:var(--fg);padding:6px 8px;font-size:14px;font-variant-numeric:tabular-nums}
+.dims input:focus{outline:none;border-color:var(--acc)}
+.dims .hint{font-size:12px;color:var(--mut)}
+.pitems{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:12px}
+.pitem{border:1px dashed var(--line);background:#131a22;color:var(--fg);border-radius:8px;
+padding:5px 10px;font-size:12.5px;cursor:pointer}
+.pitem b{font-weight:600}
+.pitem span{color:var(--mut);font-size:11.5px}
+.pitem:hover{border-color:var(--acc)}
+.row{display:flex;align-items:center;gap:8px;padding:7px 6px;border-top:1px solid var(--line);font-size:13.5px}
+.row:first-child{border-top:none}
+.dot{width:10px;height:10px;border-radius:3px;flex:none}
+.rname{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rdims{color:var(--mut);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.qty{width:52px;text-align:center;background:#161b22;border:1px solid var(--line);border-radius:6px;
+color:var(--fg);padding:3px 4px;font-size:13px;font-variant-numeric:tabular-nums}
+.qty:focus{outline:none;border-color:var(--acc)}
+.del{background:none;border:none;color:var(--mut);cursor:pointer;font-size:15px;padding:2px 6px;border-radius:6px}
+.del:hover{color:var(--bad);background:#1a1215}
+.empty{color:var(--mut);font-size:13px;padding:14px 4px;text-align:center}
+.addform{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.addform input{background:#161b22;border:1px solid var(--line);border-radius:7px;color:var(--fg);
+padding:6px 8px;font-size:13px;font-variant-numeric:tabular-nums}
+.addform input:focus{outline:none;border-color:var(--acc)}
+.addform .nm{flex:1;min-width:90px}
+.addform .d{width:54px}
+.addform button{background:var(--acc);border:none;border-radius:7px;color:#04121f;font-weight:600;
+padding:6px 14px;cursor:pointer;font-size:13px}
+.ferr{color:var(--bad);font-size:12px;width:100%;min-height:1em}
+.stats{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.stat{background:#161b22;border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-width:96px}
+.stat b{font-size:17px;font-variant-numeric:tabular-nums;display:block}
+.stat span{font-size:11.5px;color:var(--mut)}
+.stat.warn b{color:var(--warn)}.stat.bad b{color:var(--bad)}.stat.ok b{color:var(--ok)}
+.side{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start}
+.layers{flex:1;min-width:260px;display:flex;flex-direction:column;gap:10px}
+.layer{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#131a22}
+.layer .lh{display:flex;justify-content:space-between;align-items:center;padding:5px 10px;
+font-size:12px;color:var(--mut);background:#161b22;gap:8px;flex-wrap:wrap}
+.layer .lh b{color:var(--fg);font-size:12.5px}
+.layer svg{display:block;width:100%;height:auto}
+.rect{stroke:rgba(0,0,0,.45);stroke-width:1;cursor:pointer}
+.rect.hl{stroke:#fff;stroke-width:2.5;filter:brightness(1.35)}
+.rect text{pointer-events:none}
+.lrow{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--mut);cursor:pointer;
+padding:3px 8px;border-radius:6px}
+.lrow:hover{background:#2a3140}
+.lrow .sw{width:9px;height:9px;border-radius:2px;flex:none}
+.ltags{padding:4px 6px 8px;display:flex;gap:2px;flex-wrap:wrap}
+.diag{border-left:3px solid var(--bad);background:#1a1215;border-radius:6px;padding:9px 12px;
+font-size:13px;margin-top:10px;line-height:1.8}
+.diag .why{color:var(--mut);font-size:12px}
+.diag.fix{border-left-color:var(--ok);background:#0f1a13;margin-top:8px}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.btn{background:#161b22;border:1px solid var(--line);color:var(--fg);border-radius:8px;
+padding:8px 16px;font-size:13.5px;cursor:pointer}
+.btn:hover{border-color:var(--acc)}
+.toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:var(--ok);color:#04120a;
+padding:8px 18px;border-radius:999px;font-size:13.5px;font-weight:600;opacity:0;pointer-events:none;
+transition:opacity .25s;z-index:9}
+.toast.show{opacity:1}
+footer{margin-top:20px;color:var(--mut);font-size:12.5px;line-height:1.8}
+footer .st{font-variant-numeric:tabular-nums}
+footer .st.ok{color:var(--ok)}footer .st.bad{color:var(--bad)}
+</style>
+</head>
+<body>
+<main>
+<h1>🧳 PACKFIT<i>行李箱装箱沙盘</i></h1>
+<p class="sub">输入箱子内径与行李清单，即刻画出分层装箱沙盘：每层放什么、层高多少、深度用掉多少，塞不下时告诉你谁被挤出、换大一号能否救场。纯本地零上传。</p>
+
+<div class="card">
+  <h2>① 箱子（内径 · 约）</h2>
+  <div class="boxes" id="boxChips"></div>
+  <div class="dims">
+    <label>长 <input type="number" id="bxL" min="5" max="200" step="0.5"></label>
+    <label>宽 <input type="number" id="bxW" min="5" max="200" step="0.5"></label>
+    <label>深 <input type="number" id="bxD" min="5" max="200" step="0.5"></label>
+    <span class="hint">cm · 深＝合上后的厚度</span>
+  </div>
+</div>
+
+<div class="grid">
+  <div class="card">
+    <h2>② 行李清单（点预设或自填）</h2>
+    <div class="pitems" id="presetItems"></div>
+    <div id="itemList"></div>
+    <div class="addform">
+      <input class="nm" id="fName" placeholder="名称（如 相机）">
+      <input class="d" id="fL" type="number" placeholder="长" min="0.5" step="0.5">
+      <input class="d" id="fW" type="number" placeholder="宽" min="0.5" step="0.5">
+      <input class="d" id="fH" type="number" placeholder="高" min="0.5" step="0.5">
+      <input class="d" id="fQ" type="number" placeholder="×1" min="1" step="1">
+      <button id="fAdd">＋加入</button>
+      <div class="ferr" id="fErr"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>③ 装箱沙盘</h2>
+    <div id="result"></div>
+    <div class="btns"><button class="btn" id="btnCopy">📋 复制装箱单</button><button class="btn" id="btnDemo">🎲 载入示例行李</button></div>
+  </div>
+</div>
+
+<footer>
+  <span class="st" id="selftest"></span> · 全部换算与排布在你浏览器里完成，任何数据都不上传。<br>
+  箱型内径为常见目数经验值（不同品牌有出入），请以实测为准；结果为平铺层装模拟——卷滚衣物、真空袋等技巧可进一步省空间。
+</footer>
+</main>
+<div class="toast" id="toast">已复制 ✓</div>
+
+<script>
+'use strict';
+/* ---------- 数据 ---------- */
+const CATS={
+  cloth:{name:'衣物',hex:'#4a9eff'},
+  shoe:{name:'鞋履',hex:'#f0883e'},
+  wash:{name:'盥洗',hex:'#39c2a8'},
+  tech:{name:'数码',hex:'#a371f7'},
+  misc:{name:'其他',hex:'#9aa4ae'}
+};
+const BOX_PRESETS=[
+  {id:'20',name:'20寸登机箱',l:40,w:28,d:18},
+  {id:'24',name:'24寸标准箱',l:50,w:36,d:24},
+  {id:'28',name:'28寸大箱',l:60,w:42,d:30}
+];
+const PRESET_ITEMS=[
+  {name:'厚外套',l:40,w:30,h:8,qty:1,cat:'cloth'},
+  {name:'卫衣',l:36,w:26,h:5,qty:1,cat:'cloth'},
+  {name:'衬衫',l:33,w:25,h:1.5,qty:4,cat:'cloth'},
+  {name:'T恤',l:30,w:22,h:1.5,qty:3,cat:'cloth'},
+  {name:'牛仔裤',l:30,w:22,h:3,qty:2,cat:'cloth'},
+  {name:'鞋(一双)',l:29,w:18,h:10,qty:1,cat:'shoe'},
+  {name:'洗漱包',l:22,w:14,h:6,qty:1,cat:'wash'},
+  {name:'内衣袋',l:20,w:14,h:4,qty:1,cat:'cloth'},
+  {name:'充电线包',l:16,w:11,h:4,qty:1,cat:'tech'},
+  {name:'书/平板',l:24,w:17,h:2.5,qty:1,cat:'tech'},
+  {name:'保温杯',l:8,w:8,h:20,qty:1,cat:'misc'}
+];
+/* 首屏示例：周末短途 8 件 */
+const DEMO_ITEMS=['厚外套','衬衫','T恤','牛仔裤','鞋(一双)','洗漱包','充电线包','保温杯']
+  .map(n=>({...PRESET_ITEMS.find(p=>p.name===n)}));
+const MAX_UNITS=80;
+let items=[];
+let box={l:50,w:36,d:24},boxId='24';
+let lastPlan=null;
+
+/* ---------- 装箱算法：面积降序 + 顺序货架式分层 + 自动旋转 ----------
+   坐标约定：箱长 L 沿图横轴、箱宽 W 沿图纵轴、层高消耗箱深 D。
+   一层 = 水平板，层厚 = 层内最高件；层内行沿 L 依次排，行内件沿 W 并排。 */
+function packUnits(list,boxDims){
+  const L=boxDims.l,W=boxDims.w,D=boxDims.d,EPS=1e-9;
+  const units=[];let truncated=false;
+  outer:
+  for(const it of list)for(let i=0;i<it.qty;i++){
+    if(units.length>=MAX_UNITS){truncated=true;break outer}
+    units.push({name:it.name,l:it.l,w:it.w,h:it.h,cat:it.cat,id:units.length});
+  }
+  const unplaced=[],placed=[];
+  for(const u of units){
+    if(!(u.l<=W&&u.w<=L)&&!(u.w<=W&&u.l<=L)){unplaced.push({...u,why:'plane'});continue}
+    if(u.h>D){unplaced.push({...u,why:'thick'});continue}
+    placed.push(u);
+  }
+  placed.sort((a,b)=>b.l*b.w-a.l*a.w||b.h-a.h);
+  const layers=[];let cur=null;
+  const newLayer=()=>{cur={rows:[],h:0,items:[]};layers.push(cur)};
+  const sumClosed=()=>layers.filter(x=>x!==cur).reduce((s,x)=>s+x.h,0);
+  const usedLof=ly=>ly.rows.reduce((s,r)=>s+r.len,0);
+  for(const u of placed){
+    const cands=[];
+    if(u.l<=W+EPS&&u.w<=L+EPS)cands.push({a:u.l,b:u.w});
+    if(u.w<=W+EPS&&u.l<=L+EPS&&Math.abs(u.l-u.w)>EPS)cands.push({a:u.w,b:u.l});
+    if(!cur)newLayer();
+    // ① 塞进本层已有行：不抬层高优先，其次剩余宽浪费小
+    let bestRow=null,bestO=null,bestScore=Infinity;
+    for(const row of cur.rows){
+      const newH=Math.max(cur.h,u.h);
+      if(sumClosed()+newH>D+EPS)continue; // 抬层高会顶破箱深
+      for(const o of cands){
+        if(o.b>row.len+EPS)continue; // 行内不能伸出行外
+        const remainW=W-row.usedW;
+        if(o.a<=remainW+EPS){
+          const score=(u.h<=cur.h?0:1000)+(remainW-o.a)+Math.max(0,u.h-cur.h);
+          if(score<bestScore){bestScore=score;bestRow=row;bestO=o}
+        }
+      }
+    }
+    if(bestRow){
+      const it={...bestO,h:u.h,unit:u,lx:bestRow.lx0,wx:bestRow.usedW};
+      bestRow.items.push(it);cur.items.push(it);
+      bestRow.usedW+=bestO.a;bestRow.len=Math.max(bestRow.len,bestO.b);
+      cur.h=Math.max(cur.h,u.h);
+      continue;
+    }
+    // ② 本层开新行
+    const remL=L-usedLof(cur);
+    let bestO2=null,bestS2=Infinity;
+    for(const o of cands){
+      const newH=Math.max(cur.h,u.h);
+      if(sumClosed()+newH>D+EPS)continue;
+      if(o.b<=remL+EPS){const s=o.b+(o.b<remL*0.4?remL-o.b:0);if(s<bestS2){bestS2=s;bestO2=o}}
+    }
+    if(bestO2){
+      const lx=usedLof(cur);
+      const row={usedW:bestO2.a,len:bestO2.b,lx0:lx,items:[]};
+      const it={...bestO2,h:u.h,unit:u,lx,wx:0};
+      row.items.push(it);cur.items.push(it);cur.rows.push(row);
+      cur.h=Math.max(cur.h,u.h);
+      continue;
+    }
+    // ③ 开新层（当前层一并封顶计入已用深度）
+    const closed=sumClosed()+cur.h;
+    if(u.h<=D-closed+EPS){
+      newLayer();
+      const row={usedW:cands[0].a,len:cands[0].b,lx0:0,items:[]};
+      const it={...cands[0],h:u.h,unit:u,lx:0,wx:0};
+      row.items.push(it);cur.items.push(it);cur.rows.push(row);
+      cur.h=Math.max(cur.h,u.h);
+      continue;
+    }
+    unplaced.push({...u,why:'space'});
+  }
+  const usedD=layers.reduce((s,l)=>s+l.h,0);
+  const layered=layers.reduce((s,l)=>s+l.items.length,0);
+  const unitVol=layers.reduce((s,l)=>s+l.items.reduce((v,it)=>v+it.a*it.b*it.h,0),0);
+  const slabVol=layers.reduce((s,l)=>s+L*W*l.h,0)||1;
+  return{layers,unplaced,usedD,
+    util:unitVol?Math.max(1,Math.round(unitVol/slabVol*100)):0,
+    count:layered,truncated};
+}
+
+/* ---------- 渲染 ---------- */
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const catColor=cat=>(CATS[cat]||CATS.misc).hex;
+
+function renderBoxChips(){
+  $('boxChips').innerHTML=[...BOX_PRESETS,{id:'x',name:'自定义'}].map(b=>
+    `<button class="chip${b.id===boxId?' on':''}" data-id="${b.id}">${b.name}</button>`).join('');
+  $('boxChips').querySelectorAll('.chip').forEach(ch=>ch.onclick=()=>{
+    const id=ch.dataset.id;
+    if(id==='x'){boxId='x'}
+    else{const p=BOX_PRESETS.find(b=>b.id===id);box={l:p.l,w:p.w,d:p.d};boxId=id;
+      $('bxL').value=p.l;$('bxW').value=p.w;$('bxD').value=p.d}
+    renderBoxChips();compute();
+  });
+}
+function renderPresets(){
+  $('presetItems').innerHTML=PRESET_ITEMS.map((p,i)=>
+    `<button class="pitem" data-i="${i}"><b>${esc(p.name)}</b> <span>${p.l}×${p.w}×${p.h}</span></button>`).join('');
+  $('presetItems').querySelectorAll('.pitem').forEach(b=>b.onclick=()=>{
+    const p=PRESET_ITEMS[+b.dataset.i];
+    const ex=items.find(it=>it.name===p.name);
+    if(ex)ex.qty=Math.min(ex.qty+p.qty,50);
+    else items.push({...p});
+    renderList();compute();
+  });
+}
+function renderList(){
+  const el=$('itemList');
+  if(!items.length){el.innerHTML='<div class="empty">清单空空——点上方预设一键加入，或点「载入示例行李」。</div>';return}
+  el.innerHTML=items.map((it,i)=>`
+    <div class="row">
+      <span class="dot" style="background:${catColor(it.cat)}"></span>
+      <span class="rname">${esc(it.name)}</span>
+      <span class="rdims">${it.l}×${it.w}×${it.h}</span>
+      <input class="qty" type="number" min="0" max="50" value="${it.qty}" data-i="${i}" title="数量">
+      <button class="del" data-i="${i}" title="删除">✕</button>
+    </div>`).join('');
+  el.querySelectorAll('.qty').forEach(inp=>inp.onchange=()=>{
+    const idx=+inp.dataset.i,it=items[idx];let v=Math.floor(+inp.value||0);
+    v=Math.max(0,Math.min(50,v));
+    if(v===0)items.splice(idx,1);else it.qty=v;
+    renderList();compute();
+  });
+  el.querySelectorAll('.del').forEach(b=>b.onclick=()=>{
+    items.splice(+b.dataset.i,1);renderList();compute();
+  });
+}
+function layerSVG(layer,li,L,W){
+  const pad=6,fs=11;
+  const w=420,h=Math.round(w*W/L);
+  let rects='',labels='';
+  for(const it of layer.items){
+    const x=pad+it.lx/L*(w-2*pad),y=pad+it.wx/W*(h-2*pad);
+    const rw=Math.max(it.b/L*(w-2*pad),3),rh=Math.max(it.a/W*(h-2*pad),3);
+    const c=catColor(it.unit.cat);
+    rects+=`<rect class="rect" data-u="${it.unit.id}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${rw.toFixed(1)}" height="${rh.toFixed(1)}" rx="3" fill="${c}" fill-opacity="0.75"><title>${esc(it.unit.name)} ${it.b}×${it.a}×${it.h}cm</title></rect>`;
+    if(rw>40&&rh>17)labels+=`<text x="${(x+4).toFixed(1)}" y="${(y+fs).toFixed(1)}" font-size="${fs}" fill="#0a0e13" font-weight="600">${esc(it.unit.name.length>7?it.unit.name.slice(0,7)+'…':it.unit.name)}</text>`;
+  }
+  return `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="第${li+1}层俯视图">${rects}${labels}</svg>`;
+}
+function sideSVG(layers,D){
+  const w=158,ph=210,pad=10;
+  const used=layers.reduce((s,l)=>s+l.h,0);
+  const scale=(ph-2*pad)/Math.max(D,used);
+  let y=ph-pad,rects='',txt='';
+  layers.forEach((ly,i)=>{
+    const hh=Math.max(ly.h*scale,15);
+    y-=hh;
+    rects+=`<rect x="22" y="${y.toFixed(1)}" width="114" height="${(hh-2).toFixed(1)}" rx="4" fill="#39c2a8" fill-opacity="${0.22+0.09*(i%3)}" stroke="#39c2a8" stroke-opacity=".55"/>`;
+    txt+=`<text x="79" y="${(y+hh/2+4).toFixed(1)}" text-anchor="middle" font-size="11" fill="#c9d1d9">第${i+1}层 ${ly.h}cm</text>`;
+  });
+  const remH=y-pad;
+  if(remH>0){
+    rects+=`<rect x="22" y="${pad}" width="114" height="${remH.toFixed(1)}" fill="none" stroke="#8b949e" stroke-dasharray="4 3" stroke-opacity=".7"/>`;
+    if(remH>16)txt+=`<text x="79" y="${(pad+remH/2+4).toFixed(1)}" text-anchor="middle" font-size="11" fill="#8b949e">剩余 ${(D-used).toFixed(0)}cm</text>`;
+  }
+  txt+=`<text x="22" y="${ph+2}" font-size="10.5" fill="#8b949e">▼ 箱底 · 用深 ${used.toFixed(0)}/${D}cm</text>`;
+  return `<svg class="sideview" width="${w}" height="${ph+8}" viewBox="0 0 ${w} ${ph+8}" aria-label="侧视堆叠剖面">${rects}${txt}</svg>`;
+}
+function compute(){
+  const box2={l:+$('bxL').value||0,w:+$('bxW').value||0,d:+$('bxD').value||0};
+  if(box2.l>=5&&box2.w>=5&&box2.d>=5)box=box2;
+  const res=$('result');
+  if(!(box.l>=5&&box.w>=5&&box.d>=5)){res.innerHTML='<div class="empty">先把箱子的长/宽/深填好（各 ≥5cm）。</div>';lastPlan=null;return}
+  const units=items.reduce((s,it)=>s+it.qty,0);
+  if(!units){res.innerHTML='<div class="empty">行李清单还是空的——点左侧预设一键加入，或点下方「载入示例行李」。</div>';lastPlan=null;return}
+  const plan=packUnits(items,box);
+  lastPlan=plan;
+  const nLay=plan.layers.length;
+  const stats=`<div class="stats">
+    <div class="stat ok"><b>${nLay}</b><span>平铺层数</span></div>
+    <div class="stat ${plan.usedD>box.d*0.9?'warn':''}"><b>${plan.usedD.toFixed(1)}</b><span>用深 / ${box.d}cm</span></div>
+    <div class="stat ${plan.util>=60?'ok':plan.util>=30?'':'warn'}"><b>${plan.util}%</b><span>已用空间利用率</span></div>
+    <div class="stat"><b>${plan.count}</b><span>已装件数${plan.truncated?'（超80截断）':''}</span></div>
+    <div class="stat ${plan.unplaced.length?'bad':''}"><b>${plan.unplaced.length}</b><span>未装下</span></div>
+  </div>`;
+  let diag='';
+  if(plan.unplaced.length){
+    const whyTxt={plane:'平面放不下（长宽怎么转都超过箱内径）',thick:'厚度超过箱深，平躺塞不进',space:'剩余深度不够再开一层'};
+    const rows=plan.unplaced.map(u=>`<div>🚫 <b>${esc(u.name)}</b>　<span class="why">${u.l}×${u.w}×${u.h}cm — ${whyTxt[u.why]}</span></div>`).join('');
+    let fixHtml='';
+    const bigger=BOX_PRESETS.filter(b=>b.l*b.w*b.d>box.l*box.w*box.d+1)
+      .map(b=>({b,ok:packUnits(items,b).unplaced.length===0}));
+    const win=bigger.find(x=>x.ok);
+    if(win)fixHtml=`<div class="diag fix">✅ 换 <b>${win.b.name}</b>（内径约 ${win.b.l}×${win.b.w}×${win.b.d}）实测可全装下。</div>`;
+    else fixHtml=`<div class="diag fix">💡 试试：拿掉面积最大的几件、用真空袋压缩软物，或把它们穿在身上。</div>`;
+    diag=`<div class="diag">${rows}</div>${fixHtml}`;
+  }
+  const layersHtml=plan.layers.map((ly,i)=>{
+    const cnt={};ly.items.forEach(it=>cnt[it.unit.name]=(cnt[it.unit.name]||0)+1);
+    const fill=Math.round(ly.items.reduce((s,it)=>s+it.a*it.b,0)/(box.l*box.w)*100);
+    const tags=Object.entries(cnt).map(([k,v])=>
+      `<span class="lrow" data-u="${ly.items.find(it=>it.unit.name===k).unit.id}"><span class="sw" style="background:${catColor(ly.items.find(it=>it.unit.name===k).unit.cat)}"></span>${esc(k)}${v>1?'×'+v:''}</span>`).join('');
+    return `<div class="layer" id="layer${i}">
+      <div class="lh"><b>第${i+1}层${i===plan.layers.length-1&&plan.layers.length>1?'（顶）':i===0?'（底）':''}</b>
+      <span>层高 ${ly.h}cm · ${ly.items.length} 件 · 占底面 ${fill}%</span></div>
+      ${layerSVG(ly,i,box.l,box.w)}
+      <div class="ltags">${tags}</div>
+    </div>`;
+  }).join('');
+  res.innerHTML=stats+`<div class="side">${sideSVG(plan.layers,box.d)}<div class="layers">${layersHtml}</div></div>`+diag;
+  bindHl(res);
+}
+function bindHl(root){
+  root.querySelectorAll('[data-u]').forEach(el=>{
+    el.onmouseenter=()=>hl(el.dataset.u,true);
+    el.onmouseleave=()=>hl(el.dataset.u,false);
+  });
+}
+function hl(uid,on){
+  document.querySelectorAll(`.rect[data-u="${uid}"]`).forEach(r=>r.classList.toggle('hl',on));
+}
+
+/* ---------- 复制 ---------- */
+function planText(){
+  const p=lastPlan;if(!p)return'';
+  const head=`PACKFIT 装箱单 · 内径约 ${box.l}×${box.w}×${box.d}cm · ${p.layers.length}层 · 用深${p.usedD.toFixed(1)}cm · 利用率${p.util}%`;
+  const body=p.layers.map((ly,i)=>{
+    const cnt={};ly.items.forEach(it=>cnt[it.unit.name]=(cnt[it.unit.name]||0)+1);
+    return `第${i+1}层(层高${ly.h}cm)：`+Object.entries(cnt).map(([k,v])=>`${k}×${v}`).join('、');
+  }).join('\n');
+  const tail=p.unplaced.length
+    ?'\n未装下：'+p.unplaced.map(u=>`${u.name}(${u.l}×${u.w}×${u.h})`).join('、')
+    :'\n全部装下 ✓';
+  return head+'\n'+body+tail;
+}
+$('btnCopy').onclick=()=>{
+  const t=planText();if(!t){toast('先填好箱子与清单');return}
+  const done=()=>toast('装箱单已复制 ✓');
+  if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(t).then(done,()=>fallback(t,done));
+  else fallback(t,done);
+};
+function fallback(t,done){const ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();try{document.execCommand('copy');done()}catch(e){toast('复制失败，请手动选择')}document.body.removeChild(ta)}
+let toastTimer=null;
+function toast(msg){const t=$('toast');t.textContent=msg;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),1800)}
+
+/* ---------- 添加表单 ---------- */
+$('fAdd').onclick=()=>{
+  const name=$('fName').value.trim()||'物品';
+  const l=+$('fL').value,w=+$('fW').value,h=+$('fH').value,q=Math.floor(+$('fQ').value||1);
+  const err=$('fErr');
+  if(!(l>0&&w>0&&h>0)){err.textContent='长/宽/高都要填大于 0 的数字（cm）';return}
+  if(l>200||w>200||h>200){err.textContent='尺寸超过 200cm，确定是行李？';return}
+  if(q<1||q>50){err.textContent='数量填 1–50';return}
+  err.textContent='';
+  items.push({name,l,w,h,qty:q,cat:'misc'});
+  ['fName','fL','fW','fH','fQ'].forEach(id=>$(id).value='');
+  renderList();compute();
+};
+['bxL','bxW','bxD'].forEach(id=>$(id).oninput=()=>{boxId='x';renderBoxChips();compute()});
+$('btnDemo').onclick=()=>{items=PRESET_ITEMS.map(p=>({...p}));renderList();compute()};
+
+/* ---------- selftest ---------- */
+function runSelfTests(){
+  const T=[];const ok=(cond,msg)=>T.push([msg,!!cond]);
+  const B24={l:50,w:36,d:24};
+  let r=packUnits([{name:'衬衫',l:33,w:25,h:1.5,qty:1,cat:'cloth'}],B24);
+  ok(r.layers.length===1&&r.layers[0].h===1.5&&r.unplaced.length===0,'T1 单件一层且层高=件高');
+  r=packUnits([{name:'衬衫',l:33,w:25,h:1.5,qty:2,cat:'cloth'},{name:'牛仔裤',l:30,w:22,h:3,qty:1,cat:'cloth'}],B24);
+  ok(r.unplaced.length===0&&r.layers.length<=2,'T2 三件软物≤2层全装下');
+  r=packUnits([{name:'保温杯',l:8,w:8,h:20,qty:1,cat:'misc'}],{l:40,w:28,d:18});
+  ok(r.unplaced.length===1&&r.unplaced[0].why==='thick','T3 超箱厚判定 thick');
+  r=packUnits([{name:'巨物',l:80,w:80,h:10,qty:1,cat:'misc'}],B24);
+  ok(r.unplaced.length===1&&r.unplaced[0].why==='plane','T4 超平面判定 plane');
+  r=packUnits([{name:'长物',l:12,w:5,h:1,qty:1,cat:'misc'}],{l:12,w:8,d:5});
+  ok(r.unplaced.length===0,'T5 旋转后可装');
+  r=packUnits([{name:'鞋',l:29,w:18,h:10,qty:1,cat:'shoe'},{name:'洗漱包',l:22,w:14,h:6,qty:1,cat:'wash'}],{l:60,w:42,d:30});
+  ok(r.layers.length===1&&r.unplaced.length===0,'T8 鞋+洗漱同行共层');
+  const total=PRESET_ITEMS.reduce((s,p)=>s+p.qty,0);
+  r=packUnits(PRESET_ITEMS,B24);
+  ok(r.count+r.unplaced.length===total,'T6 守恒：装下+拒装=总件数');
+  const sumD=r.layers.reduce((s,l)=>s+l.h,0);
+  ok(sumD<=B24.d+1e-6,'T7 各层高之和≤箱深');
+  const pass=T.filter(x=>x[1]).length;
+  const el=$('selftest');
+  el.textContent=`#selftest ${pass}/${T.length}`;
+  el.className='st '+(pass===T.length?'ok':'bad');
+  if(pass!==T.length)console.warn('selftest fail:',T.filter(x=>!x[1]).map(x=>x[0]));
+}
+/* init */
+renderBoxChips();renderPresets();
+items=DEMO_ITEMS.map(p=>({...p}));
+renderList();
+$('bxL').value=box.l;$('bxW').value=box.w;$('bxD').value=box.d;
+runSelfTests();compute();
+</script>
+</body>
+</html>
