@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>KINSHIP · 亲戚称谓速查</title>
+<meta name="description" content="点选关系链，即时算出亲戚该叫什么、他反过来叫你什么。纯本地运行，无需联网。">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧧</text></svg>">
+<style>
+:root{--bg:#0d1117;--fg:#e6edf3;--mut:#8b949e;--line:#21262d;--acc:#58a6ff;--warm:#f78166;--card:#161b22}
+*{margin:0;padding:0;box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{background:var(--bg);color:var(--fg);font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans SC",sans-serif;
+padding:max(20px,env(safe-area-inset-top)) 14px max(40px,env(safe-area-inset-bottom))}
+main{max-width:560px;margin:0 auto}
+h1{font-size:21px;letter-spacing:.5px}
+h1 b{color:var(--acc);font-weight:700}
+.sub{color:var(--mut);font-size:13px;margin:4px 0 18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:14px}
+.lbl{font-size:12px;color:var(--mut);letter-spacing:1px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center}
+.lbl a{color:var(--mut);font-size:12px;cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent}
+.lbl a:hover{color:var(--warm)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{background:transparent;border:0;color:var(--mut);font:inherit;font-size:12.5px;padding:4px 12px;cursor:pointer}
+.seg button.on{background:var(--acc);color:#04121f;font-weight:600}
+.trail{display:flex;flex-wrap:wrap;gap:7px;align-items:center;min-height:34px}
+.t0{color:var(--acc);font-weight:700}
+.tchip{background:#1c2a3a;border:1px solid #2b3a4d;border-radius:8px;padding:3px 8px 3px 10px;font-size:13.5px;display:inline-flex;align-items:center;gap:6px}
+.tchip i{font-style:normal;color:var(--mut);cursor:pointer;padding:0 2px;font-size:11px}
+.tchip i:hover{color:var(--warm)}
+.tnext{color:var(--mut);font-size:14px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{background:#21262d;border:1px solid #30363d;border-radius:10px;color:var(--fg);font:inherit;font-size:14.5px;
+padding:9px 14px;cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;transition:transform .06s,background .15s}
+.chip:active{transform:scale(.94)}
+.chip:hover{background:#2a3038}
+.chip.dim{opacity:.38}
+.chip .e{margin-right:5px}
+.big{font-size:30px;font-weight:800;letter-spacing:1px;line-height:1.3}
+.big .e{font-size:24px;margin-right:6px}
+.alt{color:var(--mut);font-size:13.5px;margin-top:2px}
+.path{color:var(--mut);font-size:13px;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)}
+.path b{color:var(--fg);font-weight:600}
+.rev{margin-top:10px;font-size:14px}
+.rev b{color:var(--warm)}
+.note{color:var(--mut);font-size:12.5px;margin-top:8px}
+.copyrow{margin-top:12px;display:flex;gap:8px;flex-wrap:wrap}
+.btn{background:var(--acc);color:#04121f;border:0;border-radius:9px;font:inherit;font-weight:700;font-size:13.5px;padding:8px 16px;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--mut);border:1px solid var(--line);font-weight:400}
+.btn:active{transform:scale(.96)}
+.copied{color:#3fb950;font-size:12.5px;align-self:center}
+.empty{color:var(--mut);font-size:13.5px}
+.selftest{border:1px solid #238636;border-radius:10px;padding:10px 14px;margin-bottom:14px;font-size:13px;color:#3fb950;display:none}
+.selftest.bad{border-color:#da3633;color:#f85149}
+footer{color:var(--mut);font-size:12px;margin-top:20px;line-height:1.7}
+footer a{color:var(--acc);text-decoration:none}
+</style>
+</head>
+<body>
+<main>
+  <h1><b>KINSHIP</b> · 亲戚称谓速查 🧧</h1>
+  <p class="sub">过年走亲戚不再叫错人：点选关系链，即刻知道该喊什么、对方又该喊你什么。全程本地计算，不联网。</p>
+
+  <div class="card">
+    <div class="lbl"><span>关系链 · 从「我」出发，点一下加一层</span><a id="reset">↺ 重来</a></div>
+    <div class="trail" id="trail"></div>
+  </div>
+
+  <div class="card">
+    <div class="lbl"><span>我是</span>
+      <span class="seg" id="gseg">
+        <button data-g="1" class="on">男生</button><button data-g="0">女生</button>
+      </span>
+    </div>
+    <div class="chips" id="chips"></div>
+  </div>
+
+  <div class="card" id="resCard">
+    <div id="res"></div>
+  </div>
+
+  <div class="selftest" id="st"></div>
+
+  <footer>
+    💡 变灰的选项是罕见链路（如「姑父的哥哥」），点了会诚实告知无标准叫法，不瞎编；堂/表兄姐的长幼按其父辈长幼推定。<br>
+    🔒 数据 100% 在浏览器本地计算，无请求、无上传、无统计。 ·
+    <a href="https://github.com/xiangjianan/daily-tools/tree/main/kinship-20261205" target="_blank" rel="noopener">源码</a> ·
+    每日创意小工具 #83
+  </footer>
+</main>
+<script>
+/*CORE-START*/
+'use strict';
+// ---- 基础定义：g 1=男 0=女；el 1=年长 ----
+var CHIPS = [
+  {k:'爸爸', g:1},{k:'妈妈', g:0},
+  {k:'哥哥', g:1, el:1},{k:'弟弟', g:1},{k:'姐姐', g:0, el:1},{k:'妹妹', g:0},
+  {k:'儿子', g:1},{k:'女儿', g:0},
+  {k:'丈夫', g:1},{k:'妻子', g:0}
+];
+var CHIP_BY_K = {}; CHIPS.forEach(function(c){ CHIP_BY_K[c.k] = c; });
+
+// 称呼表: termOf(state) -> [主称呼, 别称或null]
+function termOf(s){
+  switch(s.rel){
+    case 'self': return ['我自己','这就是你自己 😄'];
+    case 'parent': return s.g ? ['爸爸',null] : ['妈妈',null];
+    case 'gp':
+      if(s.line==='P') return s.g ? ['爷爷',null] : ['奶奶',null];
+      return s.g ? ['外公','姥爷'] : ['外婆','姥姥'];
+    case 'gg': return s.g ? ['曾祖父','太爷爷'] : ['曾祖母','太奶奶'];
+    case 'gpsib': {
+      var L = s.gpline + (s.gpG?1:0); // 'P1'爷爷线 'P0'奶奶线 'M1'外公线 'M0'外婆线
+      if(L==='P1') return s.g ? (s.el?['伯祖父','伯公']:['叔祖父','叔公']) : ['姑祖母','姑婆'];
+      if(L==='P0') return s.g ? ['舅祖父','舅公'] : ['姨祖母','姨婆'];
+      if(L==='M1') return s.g ? (s.el?['外伯祖父','外伯公']:['外叔祖父','外叔公']) : ['外姑祖母','外姑婆'];
+      return s.g ? ['舅外公',null] : ['姨外婆',null];
+    }
+    case 'psib':
+      if(s.line==='P') return s.g ? (s.el?['伯伯','大伯']:['叔叔',null]) : ['姑妈','姑姑'];
+      return s.g ? ['舅舅',null] : ['姨妈','阿姨'];
+    case 'psibsp':
+      if(s.base==='伯') return ['伯母',null];
+      if(s.base==='叔') return ['婶婶','婶子'];
+      if(s.base==='姑') return ['姑父','姑丈'];
+      if(s.base==='舅') return ['舅妈',null];
+      return ['姨父','姨丈'];
+    case 'sib':
+      return s.g ? (s.el?['哥哥',null]:['弟弟',null]) : (s.el?['姐姐',null]:['妹妹',null]);
+    case 'sibsp':
+      return s.baseg ? (s.baseel?['嫂子',null]:['弟妹','弟媳']) : (s.baseel?['姐夫',null]:['妹夫',null]);
+    case 'cousin': {
+      var pre = s.line==='T' ? '堂' : '表';
+      return s.g ? (s.el?[pre+'哥',null]:[pre+'弟',null]) : (s.el?[pre+'姐',null]:[pre+'妹',null]);
+    }
+    case 'cousinsp': {
+      var p2 = s.line==='T' ? '堂' : '表';
+      return s.baseg ? (s.baseel?[p2+'嫂',null]:[p2+'弟妹',null]) : (s.baseel?[p2+'姐夫',null]:[p2+'妹夫',null]);
+    }
+    case 'couch': {
+      var p3 = s.line==='T' ? '堂' : '表';
+      return s.g ? [p3+'侄',null] : [p3+'侄女',null];
+    }
+    case 'child': return s.g ? ['儿子',null] : ['女儿',null];
+    case 'chsp': return s.baseg ? ['儿媳','儿媳妇'] : ['女婿',null];
+    case 'gch':
+      if(s.line==='S') return s.g ? ['孙子',null] : ['孙女',null];
+      return s.g ? ['外孙',null] : ['外孙女',null];
+    case 'ggch':
+      if(s.line==='S') return s.g ? ['曾孙',null] : ['曾孙女',null];
+      return s.g ? ['外曾孙',null] : ['外曾孙女',null];
+    case 'nc':
+      if(s.line==='Z') return s.g ? ['侄子',null] : ['侄女',null];
+      return s.g ? ['外甥',null] : ['外甥女',null];
+    case 'ncg':
+      if(s.line==='Z') return s.g ? ['侄孙',null] : ['侄孙女',null];
+      return s.g ? ['甥孙',null] : ['甥孙女',null];
+    case 'spouse': return s.g ? ['丈夫',null] : ['妻子',null];
+    case 'sppar':
+      if(s.spg) return s.g ? ['公公',null] : ['婆婆',null];
+      return s.g ? ['岳父','老丈人'] : ['岳母','丈母娘'];
+    case 'spsib':
+      if(s.spg){
+        return s.g ? (s.el?['大伯哥','大伯子']:['小叔子',null]) : (s.el?['大姑姐','大姑子']:['小姑子',null]);
+      }
+      return s.g ? (s.el?['大舅子','内兄']:['小舅子','内弟']) : (s.el?['大姨子',null]:['小姨子',null]);
+    case 'step': return s.g ? ['继子','（再婚家庭）'] : ['继女','（再婚家庭）'];
+  }
+  return null;
+}
+
+// 状态转移: T(state, chip) -> 新state | null(无标准称呼)
+function T(st, c){
+  var ns, meG = st.meG;
+  function S(o){ ns = o; ns.meG = meG; return ns; }
+  switch(st.rel){
+    case 'self':
+      if(c.k==='爸爸') return S({rel:'parent',g:1});
+      if(c.k==='妈妈') return S({rel:'parent',g:0});
+      if(c.k==='哥哥'||c.k==='弟弟') return S({rel:'sib',g:1,el:c.el?1:0});
+      if(c.k==='姐姐'||c.k==='妹妹') return S({rel:'sib',g:0,el:c.el?1:0});
+      if(c.k==='儿子') return S({rel:'child',g:1});
+      if(c.k==='女儿') return S({rel:'child',g:0});
+      if(c.k==='丈夫') return S({rel:'spouse',g:1});
+      if(c.k==='妻子') return S({rel:'spouse',g:0});
+      return null;
+    case 'parent':
+      if(c.k==='爸爸'||c.k==='妈妈'){
+        st.collapsed=1;
+        return S({rel:'gp', g:c.g, line: st.g?'P':'M'});
+      }
+      if(c.k==='哥哥'||c.k==='弟弟') return S({rel:'psib',g:1,el:c.el?1:0,line:st.g?'P':'M'});
+      if(c.k==='姐姐'||c.k==='妹妹') return S({rel:'psib',g:0,el:c.el?1:0,line:st.g?'P':'M'});
+      if(c.k==='儿子'||c.k==='女儿'){ st.collapsed=1; return S({rel:'sib',g:c.g,el:c.el?1:0}); }
+      return null;
+    case 'gp':
+      if(c.k==='爸爸'||c.k==='妈妈') return S({rel:'gg', g:c.g, line:st.line, gpG:st.g});
+      if(c.k==='哥哥'||c.k==='弟弟'||c.k==='姐姐'||c.k==='妹妹') return S({rel:'gpsib',g:c.g,el:c.el?1:0,gpline:st.line,gpG:st.g});
+      if(c.k==='儿子'||c.k==='女儿'){
+        st.collapsed=1;
+        return S({rel:'psib', g:c.g, el:c.el?1:0, line:st.line});
+      }
+      return null;
+    case 'gg':
+      if(c.k==='儿子'||c.k==='女儿'){ st.collapsed=1; return S({rel:'gpsib',g:c.g,el:c.el?1:0,gpline:st.line,gpG:st.gpG}); }
+      return null;
+    case 'gpsib':
+      if(c.k==='哥哥'||c.k==='弟弟'||c.k==='姐姐'||c.k==='妹妹') return S({rel:'gpsib',g:c.g,el:c.el?1:0,gpline:st.gpline,gpG:st.gpG});
+      if(c.k==='爸爸'||c.k==='妈妈'){ st.collapsed=1; return S({rel:'gg',g:c.g,line:st.gpline,gpG:st.gpG}); }
+      return null;
+    case 'psib':
+      if(c.k==='哥哥'||c.k==='弟弟'||c.k==='姐姐'||c.k==='妹妹') return S({rel:'psib',g:c.g,el:c.el?1:0,line:st.line});
+      if(c.k==='爸爸'||c.k==='妈妈'){ st.collapsed=1; return S({rel:'gp',g:c.g,line:st.line}); }
+      if(c.k==='儿子'||c.k==='女儿'){
+        var t = (st.line==='P' && st.g) ? 'T' : 'B';
+        return S({rel:'cousin',g:c.g,el:st.el?1:0,line:t, psl:st.line, psg:st.g, psel:st.el?1:0});
+      }
+      if(c.k==='丈夫'||c.k==='妻子') return S({rel:'psibsp', base: st.line==='P'?(st.g?(st.el?'伯':'叔'):'姑'):(st.g?'舅':'姨')});
+      return null;
+    case 'psibsp':
+      if(c.k==='儿子'||c.k==='女儿'){
+        var t2 = (st.base==='伯'||st.base==='叔') ? 'T' : 'B';
+        return S({rel:'cousin',g:c.g,el:(st.base==='伯'||st.base==='姑'||st.base==='舅')?1:0,line:t2, psl:null, psg:null, psel:null});
+      }
+      return null;
+    case 'sib':
+      if(c.k==='哥哥'||c.k==='弟弟'||c.k==='姐姐'||c.k==='妹妹'){ st.collapsed=1; return S({rel:'sib',g:c.g,el:c.el?1:0}); }
+      if(c.k==='爸爸'||c.k==='妈妈'){ st.collapsed=1; return S({rel:'parent',g:c.g}); }
+      if(c.k==='儿子'||c.k==='女儿') return S({rel:'nc',g:c.g,line:st.g?'Z':'S', sg:st.g, sel:st.el?1:0});
+      if(c.k==='丈夫'||c.k==='妻子') return S({rel:'sibsp',baseg:st.g,baseel:st.el?1:0});
+      return null;
+    case 'sibsp':
+      if(c.k==='儿子'||c.k==='女儿') return S({rel:'nc',g:c.g,line:st.baseg?'Z':'S', sg:st.baseg, sel:st.baseel});
+      return null;
+    case 'cousin':
+      if(c.k==='哥哥'||c.k==='弟弟'||c.k==='姐姐'||c.k==='妹妹'){ st.collapsed=1; return S({rel:'cousin',g:c.g,el:c.el?1:0,line:st.line}); }
+      if(c.k==='爸爸'||c.k==='妈妈'){
+        st.collapsed=1;
+        if(st.psg===null) return null;
+        if((st.psg?1:0)===(c.g?1:0)) return S({rel:'psib',g:st.psg,el:st.psel,line:st.psl});
+        return S({rel:'psibsp', base: st.psl==='P'?(st.psg?(st.psel?'伯':'叔'):'姑'):(st.psg?'舅':'姨')});
+      }
+      if(c.k==='儿子'||c.k==='女儿') return S({rel:'couch',g:c.g,line:st.line});
+      if(c.k==='丈夫'||c.k==='妻子') return S({rel:'cousinsp',line:st.line,baseg:st.g,baseel:st.el?1:0});
+      return null;
+    case 'cousinsp':
+      if(c.k==='儿子'||c.k==='女儿') return S({rel:'couch',g:c.g,line:st.line});
+      return null;
+    case 'couch': return null;
+    case 'child':
+      if(c.k==='丈夫'||c.k==='妻子') return S({rel:'chsp',baseg:st.g});
+      if(c.k==='儿子'||c.k==='女儿'){ st.collapsed=1; return S({rel:'gch',g:c.g,line:st.g?'S':'W', cg:st.g}); }
+      if(c.k==='哥哥'||c.k==='弟弟'||c.k==='姐姐'||c.k==='妹妹'){ st.collapsed=1; return S({rel:'child',g:c.g}); }
+      if(c.k==='爸爸'||c.k==='妈妈'){
+        st.collapsed=1;
+        if(c.g===meG) return S({rel:'self'});
+        return S({rel:'spouse',g:c.g});
+      }
+      return null;
+    case 'chsp':
+      if(c.k==='儿子'||c.k==='女儿'){ st.collapsed=1; return S({rel:'gch',g:c.g,line:st.baseg?'S':'W', cg:st.baseg}); }
+      return null;
+    case 'gch':
+      if(c.k==='儿子'||c.k==='女儿') return S({rel:'ggch',g:c.g,line:st.line});
+      if(c.k==='哥哥'||c.k==='弟弟'||c.k==='姐姐'||c.k==='妹妹'){ st.collapsed=1; return S({rel:'gch',g:c.g,line:st.line, cg:st.cg}); }
+      if(c.k==='爸爸'||c.k==='妈妈'){
+        st.collapsed=1;
+        if(c.g===st.cg) return S({rel:'child',g:st.cg});
+        return S({rel:'chsp',baseg:st.cg});
+      }
+      return null;
+    case 'ggch': return null;
+    case 'nc':
+      if(c.k==='儿子'||c.k==='女儿') return S({rel:'ncg',g:c.g,line:st.line});
+      if(c.k==='哥哥'||c.k==='弟弟'||c.k==='姐姐'||c.k==='妹妹'){ st.collapsed=1; return S({rel:'nc',g:c.g,line:st.line, sg:st.sg, sel:st.sel}); }
+      if(c.k==='爸爸'||c.k==='妈妈'){
+        st.collapsed=1;
+        if(c.g===st.sg) return S({rel:'sib',g:st.sg,el:st.sel});
+        return S({rel:'sibsp',baseg:st.sg,baseel:st.sel});
+      }
+      return null;
+    case 'ncg': return null;
+    case 'spouse':
+      if(c.k==='爸爸'||c.k==='妈妈') return S({rel:'sppar',g:c.g,spg:st.g});
+      if(c.k==='哥哥'||c.k==='弟弟'||c.k==='姐姐'||c.k==='妹妹') return S({rel:'spsib',g:c.g,el:c.el?1:0,spg:st.g});
+      if(c.k==='儿子'||c.k==='女儿') return S({rel:'step',g:c.g});
+      return null;
+    case 'sppar':
+      if(c.k==='儿子'||c.k==='女儿'){ st.collapsed=1; return S({rel:'spsib',g:c.g,el:c.el?1:0,spg:st.spg}); }
+      return null;
+    case 'spsib': return null;
+    case 'step': return null;
+  }
+  return null;
+}
+
+// 主入口：path = ['爸爸','姐姐',...] → {term:[主,别], ...}
+function termFor(path, meG){
+  var st = {rel:'self', meG:(meG===undefined?1:meG)}, collapsed = 0;
+  for(var i=0;i<path.length;i++){
+    var c = CHIP_BY_K[path[i]];
+    if(!c) return {term:null, bad:path[i]};
+    var ns = T(st, c);
+    if(!ns) return {term:null, state:st, collapsed:collapsed};
+    if(st.collapsed) collapsed = 1;
+    st = ns;
+  }
+  var t = termOf(st);
+  return {term:t, state:st, collapsed:collapsed};
+}
+
+// 反向链：X 叫我什么。path 为正向链，myG 为我的性别
+function invertPath(path, myG){
+  var out = [], gPrev = myG;
+  for(var i=0;i<path.length;i++){
+    var k = path[i], gHere = CHIP_BY_K[k].g;
+    var inv;
+    if(k==='爸爸'||k==='妈妈') inv = gPrev ? '儿子' : '女儿';
+    else if(k==='儿子'||k==='女儿') inv = gPrev ? '爸爸' : '妈妈';
+    else if(k==='哥哥'||k==='姐姐') inv = gPrev ? '弟弟' : '妹妹';
+    else if(k==='弟弟'||k==='妹妹') inv = gPrev ? '哥哥' : '姐姐';
+    else if(k==='丈夫') inv = '妻子';
+    else inv = '丈夫';
+    out.push(inv);
+    gPrev = gHere;
+  }
+  return out.reverse();
+}
+/*CORE-END*/
+
+// ---------- UI ----------
+var myG = 1, chain = [];
+var $ = function(id){ return document.getElementById(id); };
+
+function evalChain(path){
+  var st = {rel:'self', meG:myG};
+  for(var i=0;i<path.length;i++){
+    var c = CHIP_BY_K[path[i]];
+    var ns = T(st, c);
+    if(!ns) break;
+    st = ns;
+  }
+  return {state:st};
+}
+
+function emoji(k){
+  return {'爸爸':'👨','妈妈':'👩','哥哥':'🧑','弟弟':'👦','姐姐':'👩‍🦰','妹妹':'👧','儿子':'👦','女儿':'👧','丈夫':'🤵','妻子':'👰'}[k]||'';
+}
+
+function render(){
+  var tr = $('trail'); tr.innerHTML = '';
+  var me = document.createElement('span'); me.className='t0'; me.textContent='我'; tr.appendChild(me);
+  chain.forEach(function(k, idx){
+    var sep = document.createElement('span'); sep.className='tnext'; sep.textContent='的'; tr.appendChild(sep);
+    var t = document.createElement('span'); t.className='tchip';
+    t.innerHTML = k + ' <i data-i="'+idx+'" title="点此回退到这层之前">✕</i>';
+    tr.appendChild(t);
+  });
+  if(!chain.length){
+    var hint = document.createElement('span'); hint.className='empty';
+    hint.textContent = '（还没选，从下面点一个开始）'; tr.appendChild(hint);
+  }
+  var cur = evalChain(chain);
+  var box = $('chips'); box.innerHTML = '';
+  CHIPS.forEach(function(c){
+    var b = document.createElement('button');
+    b.className = 'chip' + (chain.length && !T(cur.state, c) ? ' dim' : '');
+    b.innerHTML = '<span class="e">'+emoji(c.k)+'</span>'+c.k;
+    b.addEventListener('click', function(){ chain.push(c.k); render(); });
+    box.appendChild(b);
+  });
+  renderRes();
+}
+
+function renderRes(){
+  var box = $('res');
+  if(!chain.length){
+    box.innerHTML = '<div class="empty">点上面的关系开始：比如 <b style="color:var(--fg)">爸爸 → 姐姐</b> 试试 👆</div>';
+    return;
+  }
+  var r = termFor(chain, myG);
+  var pathText = chain.join('的');
+  if(!r.term){
+    box.innerHTML =
+      '<div class="big">🤔 没有统一叫法</div>'+
+      '<div class="path">关系链：<b>'+pathText+'</b></div>'+
+      '<div class="note">这个关系在普通话里没有标准称呼，各地口语多按辈分喊（跟着长辈叫「叔叔/伯伯」就不会错）。不必纠结，笑脸相迎接得住 😄</div>';
+    return;
+  }
+  var main = r.term[0], alt = r.term[1];
+  var rev = '', revNote = '', revWho = '';
+  if(main!=='我自己'){
+    var who = r.state.g ? '他' : '她';
+    revWho = who;
+    var inv = termFor(invertPath(chain, myG), r.state.g);
+    if(inv.term && inv.term[0]!=='我自己') rev = '反过来，' + who + '叫我：<b>' + inv.term[0] + '</b>';
+    else rev = '反过来怎么叫你：各地说法不一，按辈分喊就行';
+    if(r.collapsed) revNote = '<div class="note">ℹ️ 这条链经过等价简化（如「爸爸的儿子」＝兄弟），反向称呼以实际辈分为准。</div>';
+  }
+  box.innerHTML =
+    '<div class="big"><span class="e">'+(main==='我自己'?'🪞':(r.state.g?'🙋‍♂️':'🙋‍♀️'))+'</span>'+main+'</div>'+
+    (alt ? '<div class="alt">也叫：'+alt+'</div>' : '')+
+    '<div class="path">关系链：<b>'+pathText+'</b></div>'+
+    (rev ? '<div class="rev">'+rev+'</div>' : '')+
+    revNote +
+    '<div class="copyrow">'+
+      '<button class="btn" id="copy">📋 复制称呼</button>'+
+      '<button class="btn ghost" id="undo">↩ 撤销一层</button>'+
+      '<span class="copied" id="copied"></span>'+
+    '</div>';
+  $('copy').addEventListener('click', function(){
+    var txt = '【亲戚称谓】\n关系链：'+pathText+'\n我该叫：'+main+(alt?'（'+alt+'）':'')+
+      (rev ? '\n'+rev.replace(/<[^>]+>/g,'') : '')+
+      '\n—— KINSHIP 亲戚称谓速查';
+    copyText(txt, $('copied'));
+  });
+  $('undo').addEventListener('click', function(){ chain.pop(); render(); });
+}
+
+function copyText(txt, tipEl){
+  function ok(){ if(tipEl){ tipEl.textContent='已复制 ✓'; setTimeout(function(){tipEl.textContent='';},1600);} }
+  function fb(){
+    var ta = document.createElement('textarea');
+    ta.value = txt; ta.style.cssText='position:fixed;opacity:0';
+    document.body.appendChild(ta); ta.select();
+    try{ document.execCommand('copy'); ok(); }catch(e){ if(tipEl) tipEl.textContent='复制失败，请手动选择'; }
+    document.body.removeChild(ta);
+  }
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(txt).then(ok, fb);
+  } else fb();
+}
+
+// 事件
+document.getElementById('reset').addEventListener('click', function(){ chain = []; render(); });
+document.getElementById('gseg').addEventListener('click', function(e){
+  var b = e.target.closest('button'); if(!b) return;
+  myG = +b.dataset.g;
+  [].forEach.call(this.querySelectorAll('button'), function(x){ x.classList.toggle('on', x===b); });
+  render();
+});
+document.getElementById('trail').addEventListener('click', function(e){
+  var i = e.target.closest('i'); if(!i) return;
+  chain.length = +i.dataset.i; render();
+});
+
+// ---------- 自测 ----------
+function selftest(){
+  function eq(path, meG, expect){
+    var r = termFor(path, meG);
+    return r.term && r.term[0]===expect ? 'ok' : 'FAIL('+path.join('的')+'→'+(r.term?r.term[0]:'null')+'!='+expect+')';
+  }
+  var cases = [
+    [['爸爸','姐姐'],1,'姑妈'], [['妈妈','哥哥'],1,'舅舅'], [['爸爸','哥哥'],1,'伯伯'],
+    [['妈妈','妹妹'],1,'姨妈'], [['爸爸','爸爸'],1,'爷爷'], [['妈妈','妈妈'],1,'外婆'],
+    [['爸爸','姐姐','儿子'],1,'表哥'], [['爸爸','哥哥','儿子'],1,'堂哥'],
+    [['妈妈','姐姐','女儿'],1,'表姐'], [['哥哥','妻子'],1,'嫂子'], [['弟弟','儿子'],1,'侄子'],
+    [['姐姐','女儿'],1,'外甥女'], [['儿子','妻子'],1,'儿媳'], [['女儿','儿子'],1,'外孙'],
+    [['儿子','儿子'],1,'孙子'], [['丈夫','妈妈'],1,'婆婆'], [['妻子','哥哥'],1,'大舅子'],
+    [['妻子','妈妈'],1,'岳母'], [['丈夫','姐姐'],1,'大姑姐'], [['爸爸','姐姐','丈夫'],1,'姑父'],
+    [['妈妈','哥哥','妻子'],1,'舅妈'], [['哥哥','儿子','儿子'],1,'侄孙'], [['女儿','女儿'],1,'外孙女'],
+    [['儿子','爸爸'],0,'丈夫'], [['儿子','爸爸'],1,'我自己'],
+    [['爸爸','哥哥','妻子'],1,'伯母'], [['妈妈','姐姐','儿子'],1,'表哥']
+  ];
+  var bad = [];
+  cases.forEach(function(c){ var r = eq(c[0], c[1], c[2]); if(r!=='ok') bad.push(r); });
+  var inv1 = termFor(invertPath(['爸爸','姐姐'],0), 0);
+  if(!(inv1.term && inv1.term[0]==='侄女')) bad.push('FAIL(inv 姑妈→侄女)');
+  var inv2 = termFor(invertPath(['爸爸','姐姐'],1), 1);
+  if(!(inv2.term && inv2.term[0]==='侄子')) bad.push('FAIL(inv 姑妈→侄子)');
+  return bad;
+}
+if(/[?&]selftest/.test(location.search)){
+  var stBox = $('st'); stBox.style.display='block';
+  var bad = selftest();
+  if(bad.length){ stBox.classList.add('bad'); stBox.textContent='✗ selftest '+bad.length+' FAIL：'+bad.join('；'); }
+  else stBox.textContent = '✓ selftest 27/27 PASS';
+}
+render();
+</script>
+</body>
+</html>
