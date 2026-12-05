@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>SLEEPLOOP · 睡眠周期算睡器</title>
+<meta name="description" content="输入想几点醒，或点『现在就睡』，按 90 分钟睡眠周期算出黄金时刻，并用相位图诊断闹钟会把你从哪个睡眠相拽醒。全部本地计算。">
+<style>
+  :root{
+    --bg:#0d1220; --panel:#151d33; --panel2:#1b2542; --ink:#e8edf7; --dim:#8b96b3;
+    --line:#2a3554; --deep:#4f6bd8; --light:#3fae8a; --rem:#d8749a; --gold:#f0b452;
+    --bad:#e26a5a; --ok:#57c294; --radius:14px;
+  }
+  *{box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent;}
+  body{
+    background:radial-gradient(1200px 600px at 50% -10%, #1a2547 0%, var(--bg) 60%);
+    color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif;
+    min-height:100vh; display:flex; flex-direction:column; align-items:center; padding:18px 14px 40px;
+  }
+  header{width:100%; max-width:760px; text-align:center; margin-bottom:14px;}
+  h1{font-size:26px; letter-spacing:2px; font-weight:800;}
+  h1 .z{color:var(--gold);}
+  .sub{color:var(--dim); font-size:13px; margin-top:6px; line-height:1.6;}
+  .clock{display:inline-block; margin-top:8px; padding:4px 14px; border:1px solid var(--line); border-radius:999px; font-variant-numeric:tabular-nums; color:var(--gold); font-size:14px;}
+  main{width:100%; max-width:760px; display:flex; flex-direction:column; gap:14px;}
+  .card{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:16px;}
+  /* mode switch */
+  .modes{display:flex; gap:8px; margin-bottom:14px;}
+  .mode-btn{flex:1; padding:11px 8px; border-radius:10px; border:1px solid var(--line); background:var(--panel2); color:var(--dim); font-size:14px; font-weight:700; cursor:pointer; transition:all .15s;}
+  .mode-btn.active{background:var(--gold); border-color:var(--gold); color:#1a1405;}
+  /* input row */
+  .inrow{display:flex; gap:12px; align-items:center; flex-wrap:wrap;}
+  .inrow label{font-size:13px; color:var(--dim); white-space:nowrap;}
+  input[type=time]{background:var(--panel2); border:1px solid var(--line); color:var(--ink); border-radius:10px; padding:9px 12px; font-size:20px; font-weight:700; font-variant-numeric:tabular-nums;}
+  .bigbtn{padding:12px 20px; border-radius:12px; border:none; background:linear-gradient(135deg,#f0b452,#e28a3d); color:#1a1405; font-size:15px; font-weight:800; cursor:pointer; letter-spacing:1px;}
+  .bigbtn:active{transform:scale(.97);}
+  .delaybox{display:flex; align-items:center; gap:8px; font-size:13px; color:var(--dim);}
+  .delaybox input[type=range]{width:110px; accent-color:var(--gold);}
+  .delayval{color:var(--ink); font-weight:700; font-variant-numeric:tabular-nums; min-width:44px;}
+  /* status pills */
+  .pills{display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;}
+  .pill{font-size:12px; padding:4px 10px; border-radius:999px; border:1px solid var(--line); color:var(--dim);}
+  .pill b{color:var(--ink);}
+  /* phase chart */
+  .chartwrap{margin-top:4px;}
+  svg{width:100%; height:auto; display:block; touch-action:none;}
+  .legend{display:flex; gap:14px; flex-wrap:wrap; margin-top:10px; font-size:12px; color:var(--dim);}
+  .legend .sw{display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:5px; vertical-align:-1px;}
+  /* slot cards */
+  .slots{display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:10px;}
+  .slot{position:relative; background:var(--panel2); border:1px solid var(--line); border-radius:12px; padding:12px; cursor:pointer; transition:all .15s; text-align:left;}
+  .slot:hover{border-color:var(--gold);}
+  .slot.sel{border-color:var(--gold); background:#2a2f1d;}
+  .slot .cyc{font-size:18px; font-weight:800;}
+  .slot .dur{font-size:12px; color:var(--dim);}
+  .slot .times{font-variant-numeric:tabular-nums; font-size:14px; margin-top:6px; font-weight:700;}
+  .slot .mood{margin-top:6px; font-size:12px; font-weight:700;}
+  .mood.great{color:var(--ok);} .mood.ok2{color:var(--gold);} .mood.bad{color:var(--bad);}
+  .slot .wake-tag{position:absolute; top:8px; right:10px; font-size:11px; color:var(--dim);}
+  /* verdict */
+  .verdict{font-size:14px; line-height:1.7; color:var(--ink);}
+  .verdict b{color:var(--gold);}
+  .verdict .warn{color:var(--bad); font-weight:700;}
+  .verdict .good{color:var(--ok); font-weight:700;}
+  /* footer actions */
+  .actions{display:flex; gap:10px; flex-wrap:wrap;}
+  .ghost{flex:1; min-width:140px; padding:10px; border-radius:10px; border:1px solid var(--line); background:transparent; color:var(--dim); font-size:13px; cursor:pointer;}
+  .ghost:hover{color:var(--ink); border-color:var(--gold);}
+  footer{margin-top:16px; color:var(--dim); font-size:12px; text-align:center; line-height:1.7; max-width:760px;}
+  footer a{color:var(--gold); text-decoration:none;}
+  #toast{position:fixed; left:50%; bottom:28px; transform:translateX(-50%) translateY(20px); background:#2b3a68; color:#fff; padding:9px 18px; border-radius:999px; font-size:13px; opacity:0; pointer-events:none; transition:all .25s; z-index:9;}
+  #toast.show{opacity:1; transform:translateX(-50%) translateY(0);}
+  .note{font-size:12px; color:var(--dim); margin-top:10px; line-height:1.6;}
+  @media (max-width:520px){ h1{font-size:21px;} input[type=time]{font-size:18px;} .slots{grid-template-columns:1fr 1fr;} }
+</style>
+</head>
+<body>
+<header>
+  <h1>SLEEPLOOP<span class="z">·</span>睡眠周期算睡器</h1>
+  <div class="sub">按 90 分钟睡眠周期算黄金时刻，还能看出闹钟会把你从哪个睡眠相里拽醒</div>
+  <div class="clock" id="nowClock">--:--</div>
+</header>
+
+<main>
+  <section class="card">
+    <div class="modes">
+      <button class="mode-btn active" id="mBed" data-mode="bed">🛏 我要几点醒 → 算上床</button>
+      <button class="mode-btn" id="mNow" data-mode="now">🌙 现在就睡 → 算起床</button>
+    </div>
+    <div class="inrow">
+      <span id="bedInputWrap" style="display:flex;gap:8px;align-items:center;">
+        <label for="wakeAt">想几点醒</label>
+        <input type="time" id="wakeAt" value="07:00">
+      </span>
+      <button class="bigbtn" id="nowBtn" style="display:none;">现在就睡 →</button>
+      <span class="delaybox">
+        入睡延迟
+        <input type="range" id="latency" min="0" max="45" step="5" value="15">
+        <span class="delayval" id="latencyVal">15分</span>
+      </span>
+    </div>
+    <div class="pills" id="pills"></div>
+  </section>
+
+  <section class="card chartwrap">
+    <svg id="phaseChart" viewBox="0 0 720 190" role="img" aria-label="睡眠周期相位图"></svg>
+    <div class="legend">
+      <span><span class="sw" style="background:var(--deep)"></span>深睡（难醒·昏沉）</span>
+      <span><span class="sw" style="background:var(--light)"></span>浅睡（易醒·尚可）</span>
+      <span><span class="sw" style="background:var(--rem)"></span>REM（多梦·清爽醒）</span>
+    </div>
+    <div class="note" id="chartHint">点下方档位卡，或拖动图上的指针，看醒来时刻落在哪个相位。</div>
+  </section>
+
+  <section class="card">
+    <div class="slots" id="slots"></div>
+    <div class="verdict" id="verdict" style="margin-top:14px;"></div>
+  </section>
+
+  <section class="card actions">
+    <button class="ghost" id="copyBtn">📋 复制时刻表</button>
+    <button class="ghost" id="shareBtn">🔗 复制本页链接（含设置）</button>
+  </section>
+</main>
+
+<footer>
+  睡眠周期模型为大众化简化（单周期≈90分钟，深睡占比随周期推进递减、REM 递增），仅供安排作息参考，不构成医疗建议。<br>
+  所有计算均在你的浏览器本地完成 · <a href="https://github.com/xiangjianan/daily-tools/tree/main/sleeploop-20261206" target="_blank" rel="noopener">源码 GitHub</a> · SLEEPLOOP #84
+</footer>
+
+<div id="toast"></div>
+
+<script>
+"use strict";
+/* ============ 纯函数核心（可在 node 中独立对拍） ============ */
+var CORE = (function(){
+  var CYCLE = 90; // 单周期分钟数
+
+  // "HH:MM" -> 分钟数
+  function parseHM(s){
+    var m = /^(\d{1,2}):(\d{2})$/.exec(String(s||"").trim());
+    if(!m) return null;
+    var h = +m[1], mi = +m[2];
+    if(h>23 || mi>59) return null;
+    return h*60+mi;
+  }
+  // 分钟数 -> "HH:MM"（mod 1440，跨天由调用方标注）
+  function fmtHM(min){
+    min = ((Math.round(min)%1440)+1440)%1440;
+    var h = Math.floor(min/60), m = min%60;
+    return (h<10?"0":"")+h+":"+(m<10?"0":"")+m;
+  }
+  // 上床时刻 = 醒点 - n*周期 - 延迟
+  function bedtimeFor(wakeMin, cycles, latency){
+    return wakeMin - cycles*CYCLE - latency;
+  }
+  // 醒点 = 入睡(闭眼)点 + n*周期
+  function waketimeFor(sleepMin, cycles){
+    return sleepMin + cycles*CYCLE;
+  }
+  // 周期内相位偏移：0-44 深睡 / 45-69 浅睡 / 70-89 REM
+  function phaseOffset(offset){
+    if(offset < 45) return "deep";
+    if(offset < 70) return "light";
+    return "rem";
+  }
+  // 醒来点相对某入睡点的相位与精神评分(0-100)
+  function wakeQuality(sleepMin, wakeMin){
+    var offset = ((wakeMin - sleepMin)%CYCLE + CYCLE)%CYCLE;
+    var ph = phaseOffset(offset);
+    if(offset===0) ph = "rem"; // 整周期点=自然醒
+    var score, label, note;
+    if(ph==="deep"){ score = 35; label = "深睡中惊醒"; note = "睡眠惯性重，白天容易昏沉（这就是『越赖床越困』的来源）。"; }
+    else if(ph==="light"){ score = 72; label = "浅睡中醒来"; note = "过渡区醒来，尚可，稍微活动就能清醒。"; }
+    else { score = 92; label = "REM 尾声自然醒"; note = "接近周期整点，梦境收尾，醒来最清爽。"; }
+    return {offset:offset, phase:ph, score:score, label:label, note:note};
+  }
+  // 生成档位列表（cycles 从 6 到 3）
+  // mode="bed": 给醒点 → 各档上床时刻; mode="now": 给入睡点 → 各档醒点
+  function buildSlots(cfg){
+    var out = [];
+    var moodWords = {6:"满格",5:"充足",4:"够用",3:"极限短眠"};
+    for(var c=6;c>=3;c--){
+      var item = {cycles:c, minutes:c*CYCLE, moodWord:moodWords[c]};
+      if(cfg.mode==="bed"){
+        item.bed = bedtimeFor(cfg.anchor, c, cfg.latency);
+        item.wake = cfg.anchor;
+        item.crossMid = cfg.anchor - (c*CYCLE+cfg.latency) < 0;
+      } else {
+        item.sleepAt = cfg.anchor; // 闭眼点
+        item.wake = waketimeFor(cfg.anchor, c);
+        item.crossMid = item.wake >= 1440;
+      }
+      var q = wakeQuality(cfg.mode==="bed" ? item.bed+cfg.latency : cfg.anchor, item.wake);
+      item.quality = q;
+      out.push(item);
+    }
+    return out;
+  }
+  // 相位分段时间轴数据：给入睡点与醒点，生成每周期 3 相的色块区间
+  // 深睡占比随周期递减、REM 递增的简化模型
+  function phaseSegments(sleepMin, cycles){
+    var segs = [];
+    for(var i=0;i<cycles;i++){
+      var base = sleepMin + i*CYCLE;
+      var deepFrac = Math.max(0.22, 0.5 - i*0.08);      // 前周期深睡多
+      var remFrac  = Math.min(0.42, 0.16 + i*0.07);     // 后周期 REM 多
+      var lightFrac = 1 - deepFrac - remFrac;
+      var t = base;
+      segs.push({phase:"deep",  from:t, to:t+deepFrac*CYCLE});  t += deepFrac*CYCLE;
+      segs.push({phase:"light", from:t, to:t+lightFrac*CYCLE}); t += lightFrac*CYCLE;
+      segs.push({phase:"rem",   from:t, to:t+remFrac*CYCLE});
+    }
+    return segs;
+  }
+  return {CYCLE:CYCLE, parseHM:parseHM, fmtHM:fmtHM, bedtimeFor:bedtimeFor,
+          waketimeFor:waketimeFor, phaseOffset:phaseOffset, wakeQuality:wakeQuality,
+          buildSlots:buildSlots, phaseSegments:phaseSegments};
+})();
+
+/* ============ UI ============ */
+var S = { mode:"bed", wake:420, now:null, latency:15, sel:1, anchor:420, dragOn:false };
+
+function $(id){ return document.getElementById(id); }
+function toast(msg){ var t=$("toast"); t.textContent=msg; t.classList.add("show"); clearTimeout(t._h); t._h=setTimeout(function(){t.classList.remove("show");},1800); }
+function nowMin(){ var d=new Date(); return d.getHours()*60+d.getMinutes(); }
+
+function render(){
+  // anchor 语义：bed 模式=醒点(整周期) ；now 模式=闭眼点=当前时刻
+  var cfg;
+  if(S.mode==="bed"){
+    cfg = {mode:"bed", anchor:S.wake, latency:S.latency};
+  } else {
+    cfg = {mode:"now", anchor:S.now, latency:S.latency};
+  }
+  S.anchor = cfg.anchor;
+  var slots = CORE.buildSlots(cfg);
+  if(!(S.sel>=0 && S.sel<slots.length)) S.sel = 1; // 越界钳制（默认 5 周期）
+  S.slots = slots;
+
+  // 档位卡
+  var html = "";
+  slots.forEach(function(it,i){
+    var mood = it.quality.score>=85?"great":(it.quality.score>=60?"ok2":"bad");
+    html += '<button class="slot'+(i===S.sel?" sel":"")+'" data-i="'+i+'">'
+      + '<span class="wake-tag">醒 '+CORE.fmtHM(it.wake)+'</span>'
+      + '<div class="cyc">'+it.cycles+' 周期 <span style="font-size:12px;color:var(--dim)">('+ (it.minutes/60) +'h)</span></div>'
+      + '<div class="dur">'+(S.mode==="bed" ? "上床 " : "闭眼 ")
+      + CORE.fmtHM(S.mode==="bed"?it.bed:it.sleepAt)
+      + (it.crossMid?" ·跨天":"")+'</div>'
+      + '<div class="mood '+mood+'">'+it.quality.label+' · '+it.moodWord+'</div>'
+      + '</button>';
+  });
+  $("slots").innerHTML = html;
+  Array.prototype.forEach.call(document.querySelectorAll(".slot"), function(el){
+    el.addEventListener("click", function(){ S.sel=+el.getAttribute("data-i"); render(); });
+  });
+
+  drawChart();
+  drawVerdict();
+  drawPills();
+}
+
+function drawPills(){
+  var sel = S.slots[S.sel];
+  var anchorTxt = S.mode==="bed" ? ("醒 "+CORE.fmtHM(S.wake)) : ("已闭眼 "+CORE.fmtHM(S.now));
+  var totalMin = sel.minutes + S.latency;
+  var h = Math.floor(totalMin/60), m = totalMin%60;
+  $("pills").innerHTML =
+    '<span class="pill">模式 <b>'+(S.mode==="bed"?"起床倒推":"现在就睡")+'</b></span>'
+    + '<span class="pill">'+anchorTxt+'</span>'
+    + '<span class="pill">入睡延迟 <b>'+S.latency+' 分钟</b></span>'
+    + '<span class="pill">全程 <b>'+(m===0?h+"小时":h+"小时"+m+"分")+'</b></span>';
+}
+
+/* ---- 相位波浪图 ---- */
+var SVGNS = "http://www.w3.org/2000/svg";
+var PH_COLOR = {deep:"#4f6bd8", light:"#3fae8a", rem:"#d8749a"};
+function el(tag, attrs){ var e=document.createElementNS(SVGNS,tag); for(var k in attrs) e.setAttribute(k,attrs[k]); return e; }
+
+function drawChart(){
+  var svg = $("phaseChart");
+  svg.innerHTML = "";
+  var sel = S.slots[S.sel];
+  var sleepMin = S.mode==="bed" ? sel.bed + S.latency : sel.sleepAt;
+  var wakeMin  = sel.wake;
+  var t0 = sleepMin, span = wakeMin - sleepMin; // 分钟
+  var PADL=64, PADR=16, W=720-PADL-PADR, BASE=132, TOP=26, H=BASE-TOP;
+
+  // 时间刻度（每 1.5h 或按 span 自适应）
+  var step = span>600?180:120;
+  var firstTick = Math.ceil(t0/step)*step;
+  for(var tv=firstTick; tv<=wakeMin; tv+=step){
+    var x = PADL + (tv-t0)/span*W;
+    var lbl = CORE.fmtHM(tv);
+    svg.appendChild(el("line",{x1:x,y1:TOP,x2:x,y2:BASE,stroke:"#2a3554","stroke-width":1}));
+    var tx = el("text",{x:x,y:BASE+18,fill:"#8b96b3","font-size":11,"text-anchor":"middle"});
+    tx.textContent = lbl; svg.appendChild(tx);
+  }
+  svg.appendChild(el("line",{x1:PADL,y1:BASE,x2:720-PADR,y2:BASE,stroke:"#3a4570","stroke-width":1}));
+
+  // 相位块：像波浪一样，深睡块高、浅睡中、REM 低，形成节律起伏
+  var segs = CORE.phaseSegments(sleepMin, sel.cycles);
+  segs.forEach(function(sg){
+    var x1 = PADL + (sg.from-t0)/span*W, x2 = PADL + (sg.to-t0)/span*W;
+    var hFrac = sg.phase==="deep"?1:(sg.phase==="light"?0.62:0.34);
+    var y1 = BASE - H*hFrac;
+    svg.appendChild(el("rect",{x:x1+1,y:y1,width:Math.max(2,x2-x1-2),height:BASE-y1,
+      fill:PH_COLOR[sg.phase], rx:3, opacity:.85}));
+  });
+
+  // 周期编号
+  for(var c=0;c<sel.cycles;c++){
+    var cx = PADL + (c*CORE.CYCLE + CORE.CYCLE/2)/span*W;
+    var tx2 = el("text",{x:cx,y:TOP-6,fill:"#8b96b3","font-size":11,"text-anchor":"middle"});
+    tx2.textContent = "周期"+(c+1); svg.appendChild(tx2);
+  }
+
+  // 醒来指针（可拖动，±60min 探索相位）
+  var hx = PADL + (S.dragMin!==undefined ? (S.dragMin-t0)/span*W : W);
+  hx = Math.max(PADL, Math.min(720-PADR, hx));
+  var g = el("g",{id:"wakePtr", style:"cursor:ew-resize;"});
+  g.appendChild(el("line",{x1:hx,y1:TOP,x2:hx,y2:BASE,stroke:"#f0b452","stroke-width":2,"stroke-dasharray":"4 3"}));
+  g.appendChild(el("circle",{cx:hx,cy:TOP-12,r:9,fill:"#f0b452"}));
+  var wt = CORE.fmtHM(S.dragMin!==undefined?S.dragMin:wakeMin);
+  var tt = el("text",{x:hx,y:TOP-9,fill:"#1a1405","font-size":10,"font-weight":"700","text-anchor":"middle"});
+  tt.textContent = wt; g.appendChild(tt);
+  svg.appendChild(g);
+
+  // 指针交互（鼠标+触屏）
+  if(!S.dragOn){
+    S.dragOn = true;
+    var drag = function(clientX){
+      var r = svg.getBoundingClientRect();
+      var px = (clientX - r.left)/r.width*720;
+      var m = t0 + (px-PADL)/W*span;
+      S.dragMin = Math.round(Math.max(t0, Math.min(wakeMin, m)));
+      drawChart(); drawVerdict(true);
+    };
+    var down=false;
+    var onDown = function(e){ down=true; drag(e.touches?e.touches[0].clientX:e.clientX); e.preventDefault(); };
+    var onMove = function(e){ if(down){ drag(e.touches?e.touches[0].clientX:e.clientX); e.preventDefault(); } };
+    var onUp = function(){ down=false; };
+    svg.addEventListener("mousedown",onDown); svg.addEventListener("mousemove",onMove);
+    window.addEventListener("mouseup",onUp);
+    svg.addEventListener("touchstart",onDown,{passive:false});
+    svg.addEventListener("touchmove",onMove,{passive:false});
+    svg.addEventListener("touchend",onUp);
+  }
+  // 保存绘图上下文供 verdict 使用
+  S.chartCtx = {t0:t0, span:span};
+}
+
+function drawVerdict(isDrag){
+  var sel = S.slots[S.sel];
+  var sleepMin = S.mode==="bed" ? sel.bed + S.latency : sel.sleepAt;
+  var probe = S.dragMin!==undefined ? S.dragMin : sel.wake;
+  var q = CORE.wakeQuality(sleepMin, probe);
+  var isIdeal = probe===sel.wake;
+  var html = "";
+  if(isDrag){
+    var diff = Math.round(probe - sel.wake);
+    html = "指针停在 <b>"+CORE.fmtHM(probe)+"</b>（"+(diff===0?"理想醒点":(diff>0?"晚 "+diff+" 分":"早 "+(-diff)+" 分"))+"）→ "
+      + '<span class="'+(q.phase==="deep"?"warn":(q.phase==="light"?"":"good"))+'">'+q.label+"</span>。"+q.note;
+    if(q.phase==="deep" && diff>0) html += ' <span class="warn">闹钟别按贪睡，或者干脆睡满一个整周期！</span>';
+  } else {
+    html = "选了 <b>"+sel.cycles+" 周期</b>："
+      + (S.mode==="bed" ? ("最晚 <b>"+CORE.fmtHM(sel.bed)+"</b> 上床（闭眼 "+CORE.fmtHM(sleepMin)+"），醒 "+CORE.fmtHM(sel.wake))
+                        : ("闭眼 "+CORE.fmtHM(sel.sleepAt)+"，可醒 <b>"+CORE.fmtHM(sel.wake)))
+      + "。醒来落点：<span class='good'>"+q.label+"</span>，精神预期 "+q.score+"/100。"+q.note;
+  }
+  $("verdict").innerHTML = html;
+}
+
+/* ============ 事件 ============ */
+function setMode(m){
+  S.mode = m;
+  $("mBed").classList.toggle("active", m==="bed");
+  $("mNow").classList.toggle("active", m==="now");
+  $("bedInputWrap").style.display = m==="bed" ? "flex" : "none";
+  $("nowBtn").style.display = m==="now" ? "inline-block" : "none";
+  S.dragMin = undefined;
+  render();
+}
+$("mBed").addEventListener("click", function(){ setMode("bed"); });
+$("mNow").addEventListener("click", function(){ setMode("now"); });
+$("nowBtn").addEventListener("click", function(){ S.now = nowMin(); toast("按此刻闭眼计算"); S.dragMin=undefined; render(); });
+$("wakeAt").addEventListener("change", function(){
+  var v = CORE.parseHM(this.value);
+  if(v===null){ toast("时间格式不对，用 HH:MM"); this.value = CORE.fmtHM(S.wake); return; }
+  S.wake = v; S.dragMin = undefined; render();
+});
+$("latency").addEventListener("input", function(){
+  S.latency = +this.value; $("latencyVal").textContent = S.latency+"分";
+  S.dragMin = undefined; render();
+});
+$("copyBtn").addEventListener("click", function(){
+  var lines = ["SLEEPLOOP 时刻表（"+new Date().toLocaleDateString("zh-CN")+"）"];
+  if(S.mode==="bed") lines.push("目标醒来 "+CORE.fmtHM(S.wake)+" · 入睡延迟 "+S.latency+" 分");
+  else lines.push("此刻闭眼 "+CORE.fmtHM(S.now)+" · 入睡延迟 "+S.latency+" 分");
+  S.slots.forEach(function(it){
+    if(S.mode==="bed") lines.push(it.cycles+"周期("+it.minutes/60+"h)｜上床 "+CORE.fmtHM(it.bed)+" → 醒 "+CORE.fmtHM(it.wake)+"｜"+it.quality.label);
+    else lines.push(it.cycles+"周期("+it.minutes/60+"h)｜醒 "+CORE.fmtHM(it.wake)+"｜"+it.quality.label);
+  });
+  lines.push("via https://xiangjianan.github.io/daily-tools/sleeploop-20261206/");
+  copyText(lines.join("\n"), "时刻表已复制");
+});
+$("shareBtn").addEventListener("click", function(){
+  var p = new URLSearchParams();
+  p.set("mode", S.mode); p.set("latency", S.latency);
+  p.set(S.mode==="bed"?"wake":"now", S.mode==="bed"?CORE.fmtHM(S.wake):CORE.fmtHM(S.now));
+  copyText(location.href.split("?")[0]+"?"+p.toString(), "链接已复制");
+});
+function copyText(txt, okMsg){
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(txt).then(function(){ toast(okMsg); }, function(){ fallbackCopy(txt, okMsg); });
+  } else fallbackCopy(txt, okMsg);
+}
+function fallbackCopy(txt, okMsg){
+  var ta = document.createElement("textarea"); ta.value = txt;
+  ta.style.position="fixed"; ta.style.opacity="0"; document.body.appendChild(ta);
+  ta.select(); try{ document.execCommand("copy"); toast(okMsg); }catch(e){ toast("复制失败，请手动选择"); }
+  document.body.removeChild(ta);
+}
+
+function tickClock(){
+  var d = new Date();
+  $("nowClock").textContent = "现在 " + CORE.fmtHM(d.getHours()*60+d.getMinutes()) + " · 周期钟在走";
+}
+
+/* URL 参数恢复 */
+(function init(){
+  try{
+    var p = new URLSearchParams(location.search);
+    if(p.get("mode")==="now"){ setMode("now"); var n=CORE.parseHM(p.get("now")); if(n!==null) S.now=n; }
+    else { setMode("bed"); var w=CORE.parseHM(p.get("wake")); if(w!==null){ S.wake=w; $("wakeAt").value=CORE.fmtHM(w); } }
+    var l = parseInt(p.get("latency"),10); if(!isNaN(l)&&l>=0&&l<=45){ S.latency=l; $("latency").value=l; $("latencyVal").textContent=l+"分"; }
+  }catch(e){}
+  S.now = nowMin();
+  render(); tickClock();
+  setInterval(tickClock, 15000);
+})();
+
+/* ============ 内置自检 #selftest ============ */
+(function selftest(){
+  var a=[], C=CORE;
+  a.push(C.parseHM("07:00")===420 && C.parseHM("0:30")===30 && C.parseHM("25:00")===null && C.parseHM("abc")===null);
+  a.push(C.fmtHM(420)==="07:00" && C.fmtHM(1470)==="00:30" && C.fmtHM(-90)==="22:30");
+  a.push(C.bedtimeFor(420,5,15)===420-450-15); // 6h45 -> 23:00前
+  a.push(C.waketimeFor(1380,6)%1440===1380+540-1440); // 23:00睡 6周期 -> 8:30
+  a.push(C.phaseOffset(0)==="deep" && C.phaseOffset(45)==="light" && C.phaseOffset(89)==="rem");
+  var q=C.wakeQuality(1380, 1380+450); a.push(q.phase==="rem" && q.score===92);
+  var q2=C.wakeQuality(1380, 1380+30); a.push(q2.phase==="deep" && q2.score===35);
+  var s=C.buildSlots({mode:"bed",anchor:420,latency:15}); a.push(s.length===4 && s[0].cycles===6 && s[3].cycles===3);
+  var s2=C.buildSlots({mode:"now",anchor:1380,latency:15}); a.push(s2[0].wake===1380+540);
+  var seg=C.phaseSegments(0,2); a.push(seg.length===6 && Math.abs(seg[5].to-180)<1e-9);
+  var ok = a.every(Boolean);
+  console.log("#selftest "+(ok?"PASS":"FAIL")+" ("+a.filter(Boolean).length+"/"+a.length+")");
+  if(!ok) document.title = "⚠ selftest FAIL";
+})();
+</script>
+</body>
+</html>
