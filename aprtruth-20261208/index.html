@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>APRTRUTH · 分期利率照妖镜</title>
+<meta name="description" content="花呗/信用卡分期每期手续费率看着便宜，真实年化利率是多少？现金流 IRR 反演 + 提前结清实验室，全程本地计算零上传。">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🪞</text></svg>">
+<style>
+:root{--bg:#0d1117;--panel:#161b22;--fg:#e6edf3;--mut:#8b949e;--line:#21262d;--acc:#58a6ff;--red:#f85149;--green:#3fb950;--amber:#d29922}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans SC",sans-serif;padding:max(20px,env(safe-area-inset-top)) 16px max(40px,env(safe-area-inset-bottom))}
+main{max-width:760px;margin:0 auto}
+h1{font-size:22px;letter-spacing:.5px}
+.sub{color:var(--mut);font-size:13px;margin:6px 0 20px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
+.card h2{font-size:14px;color:var(--acc);margin-bottom:10px;letter-spacing:.3px}
+label{display:block;font-size:12.5px;color:var(--mut);margin:10px 0 4px}
+input[type=number]{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:8px;color:var(--fg);font-size:17px;padding:10px 12px;font-variant-numeric:tabular-nums}
+input[type=number]:focus{outline:none;border-color:var(--acc)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.chip{border:1px solid var(--line);background:var(--bg);color:var(--mut);border-radius:999px;padding:5px 12px;font-size:12.5px;cursor:pointer;user-select:none}
+.chip:hover{color:var(--fg)}
+.chip.on{border-color:var(--acc);color:var(--acc);background:rgba(88,166,255,.08)}
+.hint{font-size:12px;color:var(--mut);margin-top:6px}
+.err{color:var(--red);font-size:13px;margin-top:8px;min-height:1em}
+.duel{display:flex;gap:12px;align-items:stretch;flex-wrap:wrap}
+.side{flex:1 1 200px;border-radius:10px;padding:14px;text-align:center;border:1px solid var(--line)}
+.side .t{font-size:12px;color:var(--mut)}
+.side .v{font-size:34px;font-weight:700;font-variant-numeric:tabular-nums;margin:4px 0}
+.side .d{font-size:12px;color:var(--mut)}
+.side.nominal .v{color:var(--green)}
+.side.real{border-color:rgba(248,81,73,.45);background:rgba(248,81,73,.06)}
+.side.real .v{color:var(--red)}
+.vs{display:flex;align-items:center;color:var(--mut);font-size:13px;padding:0 2px}
+.verdict{margin-top:12px;background:var(--bg);border:1px dashed var(--line);border-radius:8px;padding:10px 12px;font-size:13.5px}
+.verdict b{color:var(--amber)}
+.statrow{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:10px;font-size:13px;color:var(--mut)}
+.statrow b{color:var(--fg);font-variant-numeric:tabular-nums}
+svg{width:100%;height:auto;display:block}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin-top:8px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.btn{display:inline-flex;align-items:center;gap:6px;background:var(--acc);color:#04121f;border:none;border-radius:8px;padding:9px 16px;font-size:13.5px;font-weight:600;cursor:pointer}
+.btn:active{transform:translateY(1px)}
+.btn.ghost{background:transparent;color:var(--mut);border:1px solid var(--line)}
+.btn.ghost:hover{color:var(--fg)}
+.copied{color:var(--green);font-size:12.5px;margin-left:10px}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.radio-row{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--fg);margin-top:4px}
+.radio-row label{display:flex;align-items:center;gap:6px;margin:0;color:var(--fg);font-size:13px}
+footer{margin-top:24px;color:var(--mut);font-size:12.5px}
+footer a{color:var(--acc);text-decoration:none}
+@media(max-width:520px){.side .v{font-size:27px}}
+</style>
+</head>
+<body>
+<main>
+<h1>🪞 APRTRUTH · 分期利率照妖镜</h1>
+<p class="sub">「每期仅 0.6% 手续费」听着便宜？分期还着还着本金越来越少，手续费却始终按原始金额收满全程。输入账单，现金流 IRR 反演出真实年化，照完镜子自己决定。全程本地计算零上传。</p>
+
+<div class="card">
+  <h2>① 输入分期方案</h2>
+  <label for="amt">分期总金额（元）</label>
+  <input id="amt" type="number" inputmode="decimal" min="0" step="100" value="12000" placeholder="例如 12000">
+  <label>期数</label>
+  <div class="chips" id="nChips"></div>
+  <label for="fee">每期手续费率（%）</label>
+  <input id="fee" type="number" inputmode="decimal" min="0" max="10" step="0.01" value="0.60" placeholder="例如 0.60">
+  <div class="chips" id="fChips"></div>
+  <div class="hint">账单上写的是「每期手续费率」就填这里；只写「每期手续费 X 元」就换算成 X ÷ 分期金额 × 100。</div>
+  <div class="err" id="err"></div>
+</div>
+
+<div class="card">
+  <h2>② 名义 vs 真实 · 照妖对决</h2>
+  <div class="duel">
+    <div class="side nominal">
+      <div class="t">名义年化（费率 × 12 期）</div>
+      <div class="v" id="vNom">—</div>
+      <div class="d">广告里的数字</div>
+    </div>
+    <div class="vs">真实是 →</div>
+    <div class="side real">
+      <div class="t">真实年化（IRR 单利口径）</div>
+      <div class="v" id="vReal">—</div>
+      <div class="d" id="vRealSub">—</div>
+    </div>
+  </div>
+  <div class="verdict" id="verdict"></div>
+  <div class="statrow" id="statrow"></div>
+</div>
+
+<div class="card">
+  <h2>③ 为什么会被低估？现金流放大镜</h2>
+  <svg id="chart" viewBox="0 0 720 210" role="img" aria-label="每月剩余本金柱状图，手续费按原始全额收取"></svg>
+  <div class="legend">
+    <span><span class="dot" style="background:#58a6ff"></span>你当月实际还欠的本金</span>
+    <span><span class="dot" style="background:#f85149"></span>手续费收取基数（始终按原始金额）</span>
+  </div>
+  <div class="hint" id="chartNote"></div>
+</div>
+
+<div class="card">
+  <h2>④ 提前结清实验室</h2>
+  <label>打算第几个月还清剩下的？（1 ~ 期数，0 = 不提前）</label>
+  <input type="range" id="earlyK" min="0" max="12" step="1" value="0">
+  <div class="hint" id="kHint"></div>
+  <div class="radio-row">
+    <label><input type="radio" name="feePolicy" value="charge" checked>剩余手续费照收（多数银行默认）</label>
+    <label><input type="radio" name="feePolicy" value="waive">剩余手续费豁免（少数银行）</label>
+  </div>
+  <div class="verdict" id="earlyVerdict">拖动滑杆试试提前结清。</div>
+</div>
+
+<div class="card">
+  <h2>⑤ 分享结论</h2>
+  <button class="btn" id="copyBtn">📋 一键复制结论卡</button><span class="copied" id="copied"></span>
+</div>
+
+<footer>利率口径：月 IRR 由现金流二分反演，年化 = 月 IRR × 12（单利，监管口径），复利口径 (1+r)¹²−1 同时给出。数据只在你的浏览器里计算，不联网不上传。© <a href="../">daily-tools</a> #86</footer>
+</main>
+<script>
+'use strict';
+/* ---------- helpers ---------- */
+function $(id){return document.getElementById(id)}
+function fmt(x,d){return x.toLocaleString('zh-CN',{minimumFractionDigits:d===undefined?2:d,maximumFractionDigits:d===undefined?2:d})}
+function annuityFactor(r,n){ // sum_{k=1..n} 1/(1+r)^k
+  if(r<=0)return n;
+  return (1-Math.pow(1+r,-n))/r;
+}
+/* binary-search monthly IRR: A = M * af(r,n) */
+function monthlyIRR(A,M,n){
+  let lo=1e-9, hi=1.0; // hi=100%/月, 足够覆盖极端输入
+  for(let i=0;i<200;i++){
+    const mid=(lo+hi)/2;
+    const v=M*annuityFactor(mid,n);
+    if(v>A) lo=mid; else hi=mid; // 费率越高 factor 越小
+  }
+  return (lo+hi)/2;
+}
+/* IRR for arbitrary cashflows: cf[0]=+inflow(>0), later flows negative=repay.
+   Direction-aware bisection: npv may be increasing or decreasing in r. */
+function irrFromFlows(cf){
+  var lo=1e-9, hi=5.0;
+  function npv(r){let s=0;for(let k=0;k<cf.length;k++)s+=cf[k]/Math.pow(1+r,k);return s}
+  var vLo=npv(lo), vHi=npv(hi);
+  if(vLo>0&&vHi<0){ /* decreasing: root where it crosses down */
+    for(let i=0;i<200;i++){const mid=(lo+hi)/2;if(npv(mid)>0)lo=mid;else hi=mid}
+    return (lo+hi)/2;
+  }
+  if(vLo<0&&vHi>0){ /* increasing (e.g. early payoff): root where it crosses up */
+    for(let i=0;i<200;i++){const mid=(lo+hi)/2;if(npv(mid)<0)lo=mid;else hi=mid}
+    return (lo+hi)/2;
+  }
+  return NaN;
+}
+
+/* ---------- state ---------- */
+var N_LIST=[3,6,9,12,18,24];
+var F_LIST=[0.50,0.60,0.75,0.83];
+var nSel=12,fSel=0.60;
+
+function buildChips(){
+  var nc=$('nChips');nc.innerHTML='';
+  N_LIST.forEach(function(v){
+    var b=document.createElement('button');b.className='chip'+(v===nSel?' on':'');b.textContent=v+' 期';
+    b.onclick=function(){nSel=v;buildChips();render()};nc.appendChild(b);
+  });
+  var fc=$('fChips');fc.innerHTML='';
+  F_LIST.forEach(function(v){
+    var b=document.createElement('button');b.className='chip'+(Math.abs(v-fSel)<1e-9?' on':'');b.textContent=v.toFixed(2)+'%';
+    b.onclick=function(){fSel=v;$('fee').value=v;buildChips();render()};fc.appendChild(b);
+  });
+}
+
+/* ---------- core computation ---------- */
+function compute(A,n,fPct){
+  var f=fPct/100;
+  var feePer=A*f, M=A/n+feePer, totalFee=feePer*n;
+  var rM=monthlyIRR(A,M,n);
+  return {A:A,n:n,f:f,M:M,feePer:feePer,totalFee:totalFee,rM:rM,
+          aprSimple:rM*12, aprComp:(Math.pow(1+rM,12)-1), nominal:f*12};
+}
+function earlyCompute(A,n,fPct,k,policy){
+  var c=compute(A,n,fPct);
+  if(k<=0||k>=n)return null;
+  var remainPrin=A*(n-k)/n;
+  var remainFee=(policy==='charge')?c.feePer*(n-k):0;
+  var payoff=remainPrin+remainFee;
+  var cf=[A];
+  for(var i=1;i<=k;i++)cf.push(-c.M);
+  cf.push(-payoff);
+  var rM=irrFromFlows(cf);
+  return {k:k,payoff:payoff,remainPrin:remainPrin,remainFee:remainFee,rM:rM,
+          aprSimple:rM*12,base:c};
+}
+
+/* ---------- chart ---------- */
+function drawChart(c){
+  var svg=$('chart'),W=720,H=210,pad={l:8,r:8,t:26,b:34};
+  var n=c.n,bw=(W-pad.l-pad.r)/n;
+  var maxV=c.A*1.06;
+  function x(i){return pad.l+i*bw}
+  function y(v){return pad.t+(1-v/maxV)*(H-pad.t-pad.b)}
+  var s='<g>';
+  // fee base line (full A across all months)
+  s+='<line x1="'+x(0)+'" y1="'+y(c.A)+'" x2="'+x(n)+'" y2="'+y(c.A)+'" stroke="#f85149" stroke-width="1.6" stroke-dasharray="6 4" opacity=".85"/>';
+  for(var i=0;i<n;i++){
+    var owe=c.A*(n-i)/n; // 已还 i+1 期后还欠
+    var yTop=y(owe), yBot=H-pad.b;
+    s+='<rect x="'+(x(i)+bw*0.16).toFixed(1)+'" y="'+yTop.toFixed(1)+'" width="'+(bw*0.68).toFixed(1)+'" height="'+Math.max(2,yBot-yTop).toFixed(1)+'" rx="2.5" fill="#58a6ff" opacity="'+(0.35+0.5*(owe/c.A)).toFixed(2)+'"/>';
+    if(n<=12||i%2===0){
+      s+='<text x="'+(x(i)+bw/2)+'" y="'+(H-pad.b+16)+'" fill="#8b949e" font-size="10.5" text-anchor="middle">'+(i+1)+'</text>';
+    }
+  }
+  s+='<text x="'+x(0)+'" y="'+(y(c.A)-6)+'" fill="#f85149" font-size="11">手续费基数 = 全部本金 '+fmt(c.A,0)+' 元，收满 '+n+' 个月</text>';
+  s+='<text x="'+(x(n)/2)+'" y="'+(H-6)+'" fill="#8b949e" font-size="11" text-anchor="middle">第几个月（月末还完该期后）</text>';
+  s+='</g>';
+  svg.innerHTML=s;
+  $('chartNote').textContent='你的欠款逐月减少，但手续费始终按最初的 '+fmt(c.A,0)+' 元收——这就是真实年化被名义费率低估的原因。';
+}
+
+/* ---------- render ---------- */
+function readInputs(){
+  var A=parseFloat($('amt').value), f=parseFloat($('fee').value);
+  if(!isFinite(A)||A<=0)return {err:'请输入大于 0 的分期金额'};
+  if(!isFinite(f)||f<=0)return {err:'请输入大于 0 的每期手续费率（账单上的百分数，如 0.60）'};
+  if(f>=20)return {err:'每期费率不太可能到 20%，检查一下是不是把「总费率」填进来了'};
+  if(A>1e9)return {err:'金额太大了，确定没多打几个零？'};
+  return {A:A,f:f};
+}
+function render(){
+  var r=readInputs();
+  $('err').textContent=r.err||'';
+  if(r.err){$('vNom').textContent='—';$('vReal').textContent='—';$('vRealSub').textContent='—';$('verdict').innerHTML='修正输入后即可照妖。';$('statrow').innerHTML='';return}
+  var c=compute(r.A,nSel,r.f);
+  $('vNom').textContent=(c.nominal*100).toFixed(1)+'%';
+  $('vReal').textContent=(c.aprSimple*100).toFixed(1)+'%';
+  $('vRealSub').textContent='复利口径 '+(c.aprComp*100).toFixed(1)+'%';
+  var mult=c.aprSimple/c.nominal;
+  $('verdict').innerHTML='每期手续费 '+fmt(c.feePer)+' 元，'+c.n+' 期共 '+fmt(c.totalFee)+' 元、每期还 '+fmt(c.M)+' 元。手续费只占本金的 <b>'+fmt(c.f*100)+'%</b>，但真实年化是名义的 <b>'+fmt(mult,1)+' 倍</b>——因为你还到最后一期时，钱只欠 1/'+c.n+'，费却照旧付 1/1。';
+  $('statrow').innerHTML=
+    '<span>每期还款 <b>'+fmt(c.M)+' 元</b></span>'+
+    '<span>总手续费 <b>'+fmt(c.totalFee)+' 元</b></span>'+
+    '<span>名义/真实差额 <b>+'+fmt((c.aprSimple-c.nominal)*100,1)+' 个百分点</b></span>';
+  drawChart(c);
+  renderEarly(c);
+  window.__last=c;
+}
+function renderEarly(c){
+  var k=parseInt($('earlyK').value,10);
+  $('earlyK').max=String(c.n);
+  if(k>=c.n){k=c.n-1;$('earlyK').value=k}
+  var policy=document.querySelector('input[name=feePolicy]:checked').value;
+  $('kHint').textContent=k<=0?('滑到 1~'+(c.n-1)+' 模拟提前结清；0 = 不提前，按期还完。'):('在第 '+k+' 期后一次性结清剩余 '+(c.n-k)+' 期');
+  var e=earlyCompute(c.A,c.n,c.f*100,k,policy);
+  var el=$('earlyVerdict');
+  if(!e){el.textContent='按期还完 '+c.n+' 期：真实年化 '+fmt(c.aprSimple*100,1)+'%（上面已算）。';return}
+  if(!isFinite(e.rM)){el.textContent='该提前口径下现金流无法反演，请换个期数试试。';return}
+  var worse=e.aprSimple-c.aprSimple;
+  var html='第 '+e.k+' 期后提前结清：需一次性还 <b>'+fmt(e.payoff)+' 元</b>（剩余本金 '+fmt(e.remainPrin)+(e.remainFee>0?('＋剩余手续费 '+fmt(e.remainFee)):'，手续费已豁免')+'）。此口径下真实年化 <b style="color:var(--red)">'+fmt(e.aprSimple*100,1)+'%</b>';
+  html+=worse>0.0005?('，比按期还完还高 <b>'+fmt(worse*100,1)+' 个百分点</b>——剩余手续费照收等于为「没借到的钱」继续付息，越早结清反而越亏。'):'，比按期还完略低——若你的银行豁免剩余手续费，提前结清才真正划算。';
+  el.innerHTML=html;
+  window.__early=e;
+}
+
+/* ---------- copy card ---------- */
+function copyCard(){
+  var c=window.__last;if(!c)return;
+  var e=window.__early;
+  var L=[];
+  L.push('🪞 分期照妖结果');
+  L.push('本金 '+fmt(c.A,0)+' 元 × '+c.n+' 期，每期费率 '+fmt(c.f*100)+'%');
+  L.push('名义年化 '+fmt(c.nominal*100,1)+'% → 真实年化 '+fmt(c.aprSimple*100,1)+'%（IRR 单利）');
+  L.push('每期还 '+fmt(c.M)+' 元，总手续费 '+fmt(c.totalFee)+' 元');
+  if(e&&isFinite(e.rM))L.push('若第 '+e.k+' 期后提前结清（剩余手续费'+(e.remainFee>0?'照收':'豁免')+'）：真实年化 '+fmt(e.aprSimple*100,1)+'%');
+  L.push('——算自 APRTRUTH（本地计算，不上传）');
+  var txt=L.join('\n');
+  function done(){$('copied').textContent='已复制 ✓';setTimeout(function(){$('copied').textContent=''},2200)}
+  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).then(done,function(){fallback()})}else fallback();
+  function fallback(){var ta=document.createElement('textarea');ta.value=txt;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();try{document.execCommand('copy');done()}catch(x){}document.body.removeChild(ta)}
+}
+
+/* ---------- selftest ---------- */
+function selftest(){
+  var t=[],pass=0;
+  function ok(name,cond){t.push((cond?'✓':'✗')+' '+name);if(cond)pass++}
+  var c=compute(12000,12,0.60);
+  ok('每期还款 12000/12+72=1072',Math.abs(c.M-1072)<0.01);
+  ok('总手续费 864',Math.abs(c.totalFee-864)<0.01);
+  ok('名义年化 7.2%',Math.abs(c.nominal-0.072)<1e-9);
+  ok('真实年化(单利)在 12.5%~14%',c.aprSimple>0.125&&c.aprSimple<0.14);
+  ok('真实 > 名义',c.aprSimple>c.nominal);
+  ok('IRR 回代守恒',Math.abs(c.M*annuityFactor(c.rM,12)-12000)<0.01);
+  var e1=earlyCompute(12000,12,0.60,3,'charge');
+  var e2=earlyCompute(12000,12,0.60,3,'waive');
+  ok('提前结清(照收)年化更高',isFinite(e1.rM)&&e1.aprSimple>c.aprSimple);
+  ok('提前结清(豁免)更划算',isFinite(e2.rM)&&e2.aprSimple<e1.aprSimple);
+  var c2=compute(3000,3,0.83);
+  ok('3 期方案 IRR 守恒',Math.abs(c2.M*annuityFactor(c2.rM,3)-3000)<0.01);
+  ok('边界：极小费率不炸',isFinite(compute(100,3,0.01).rM));
+  console.log('#selftest '+pass+'/'+t.length+'\n'+t.join('\n'));
+}
+
+/* ---------- wire ---------- */
+['amt','fee'].forEach(function(id){$(id).addEventListener('input',function(){render()})});
+$('earlyK').addEventListener('input',render);
+Array.prototype.forEach.call(document.querySelectorAll('input[name=feePolicy]'),function(r){r.addEventListener('change',render)});
+$('copyBtn').addEventListener('click',copyCard);
+buildChips();
+render();
+selftest();
+</script>
+</body>
+</html>
