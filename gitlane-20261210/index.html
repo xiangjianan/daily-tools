@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GITLANE · 把 git log 变成彩色提交图谱</title>
+<meta name="description" content="粘贴 git log --graph 输出，即时渲染成可交互的彩色提交图谱。纯本地处理，数据不出浏览器。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='10' cy='10' r='6' fill='%2358a6ff'/%3E%3Ccircle cx='22' cy='22' r='6' fill='%23f778ba'/%3E%3Cpath d='M13 13 L19 19' stroke='%233fb950' stroke-width='3'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1><span class="logo">⇅</span> GITLANE</h1>
+  <p class="sub">把 <code>git log --graph</code> 的 ASCII 输出粘贴进来，即时变成彩色交互式提交图谱。<b>纯本地渲染，仓库数据不出浏览器。</b></p>
+</header>
+
+<main>
+  <section class="inputcard">
+    <div class="toolbar">
+      <button id="btn-sample" class="btn">示例数据</button>
+      <button id="btn-clear" class="btn ghost">清空</button>
+      <span class="tip">推荐命令：<code>git log --graph --oneline --decorate --all | clip</code>（mac 用 <code>pbcopy</code>）</span>
+    </div>
+    <textarea id="input" spellcheck="false" placeholder="* a1b2c3d (HEAD -> main) fix bug&#10;* 9f8e7d6 add feature&#10;|\" rows="7"></textarea>
+  </section>
+
+  <section class="graphcard">
+    <div class="graphhead">
+      <span id="stats"></span>
+      <button id="btn-svg" class="btn small">下载 SVG</button>
+    </div>
+    <div id="svgbox" class="svgbox"></div>
+    <div id="detail" class="detail hidden">
+      <div class="drow"><span class="dlabel">commit</span><code id="d-hash"></code></div>
+      <div class="drow"><span class="dlabel">message</span><span id="d-msg"></span></div>
+      <div class="drow"><span class="dlabel">refs</span><span id="d-deco"></span></div>
+      <div class="drow"><span class="dlabel">parents</span><span id="d-parents"></span></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p>GITLANE · 每日创意小工具 #88 · 数据 100% 在浏览器本地处理 <a href="https://github.com/xiangjianan/daily-tools" target="_blank" rel="noopener">GitHub</a></p>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>
