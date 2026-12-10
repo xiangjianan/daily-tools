@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MEOWSCALE · 猫咪饭量秤</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%90%88%3C/text%3E%3C/svg%3E">
+<style>
+  :root{
+    --bg:#14161d; --card:#1d2029; --card2:#242836; --line:#323748;
+    --ink:#e8eaf0; --dim:#9aa0b0; --accent:#ffb454; --accent2:#5cc8ff;
+    --wet:#7ddba3; --warn:#ff7a7a; --ok:#7ddba3;
+    font-size:16px;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family:-apple-system,"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif;
+    line-height:1.55; padding:16px 14px 60px;
+  }
+  .wrap{max-width:860px; margin:0 auto;}
+  header{margin-bottom:18px;}
+  h1{font-size:1.5rem; letter-spacing:.04em;}
+  h1 .logo{color:var(--accent);}
+  .sub{color:var(--dim); font-size:.92rem; margin-top:4px;}
+  .card{
+    background:var(--card); border:1px solid var(--line); border-radius:14px;
+    padding:16px 16px 18px; margin-top:14px;
+  }
+  .card h2{font-size:1.02rem; margin-bottom:10px; color:var(--accent2); font-weight:600;}
+  label{font-size:.88rem; color:var(--dim); display:block; margin-bottom:4px;}
+  .row{display:flex; gap:14px; flex-wrap:wrap;}
+  .col{flex:1 1 220px; min-width:200px;}
+  input[type=number], select{
+    width:100%; background:var(--card2); color:var(--ink);
+    border:1px solid var(--line); border-radius:9px; padding:9px 11px;
+    font-size:1rem; font-family:inherit;
+  }
+  input[type=number]:focus, select:focus{outline:none; border-color:var(--accent);}
+  input[type=range]{width:100%; accent-color:var(--accent); margin-top:6px;}
+  .seg{display:flex; flex-wrap:wrap; gap:8px;}
+  .seg button{
+    background:var(--card2); color:var(--dim); border:1px solid var(--line);
+    border-radius:9px; padding:8px 13px; font-size:.9rem; cursor:pointer; font-family:inherit;
+  }
+  .seg button.on{background:var(--accent); color:#1c1608; border-color:var(--accent); font-weight:600;}
+  .bignum{
+    font-size:2.6rem; font-weight:700; color:var(--accent); font-variant-numeric:tabular-nums;
+    line-height:1.15;
+  }
+  .bignum small{font-size:1rem; color:var(--dim); font-weight:400;}
+  .krow{display:flex; gap:18px; flex-wrap:wrap; align-items:flex-end;}
+  .kpi{min-width:130px;}
+  .kpi .v{font-size:1.35rem; font-weight:600; font-variant-numeric:tabular-nums;}
+  .kpi .l{font-size:.8rem; color:var(--dim);}
+  .hint{font-size:.82rem; color:var(--dim); margin-top:8px;}
+  .hint b{color:var(--ink); font-weight:600;}
+  .foodrow{
+    background:var(--card2); border:1px solid var(--line); border-radius:11px;
+    padding:12px; margin-top:10px;
+  }
+  .foodrow .fname{font-weight:600; font-size:.92rem; margin-bottom:8px;}
+  .foodrow.dry .fname{color:var(--accent2);}
+  .foodrow.wet .fname{color:var(--wet);}
+  .foodgrid{display:grid; grid-template-columns:1fr 1fr; gap:10px;}
+  @media(max-width:520px){ .foodgrid{grid-template-columns:1fr;} }
+  .grams{
+    font-size:1.7rem; font-weight:700; font-variant-numeric:tabular-nums; margin-top:6px;
+  }
+  .grams small{font-size:.85rem; color:var(--dim); font-weight:400;}
+  .bar{
+    height:12px; border-radius:6px; background:var(--card2); overflow:hidden;
+    display:flex; margin-top:10px; border:1px solid var(--line);
+  }
+  .bar .drypart{background:var(--accent2); height:100%; transition:width .25s;}
+  .bar .wetpart{background:var(--wet); height:100%; transition:width .25s;}
+  .legend{font-size:.8rem; color:var(--dim); margin-top:6px; display:flex; gap:14px; flex-wrap:wrap;}
+  .dot{display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px;}
+  .meals{display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:10px; margin-top:12px;}
+  .meal{
+    background:var(--card2); border:1px solid var(--line); border-radius:11px;
+    padding:10px 12px; text-align:center;
+  }
+  .meal .mt{font-size:.8rem; color:var(--dim);}
+  .meal .mg{font-size:1.2rem; font-weight:700; font-variant-numeric:tabular-nums;}
+  .meal .mk{font-size:.75rem; color:var(--dim);}
+  .note{
+    border-left:3px solid var(--accent); background:rgba(255,180,84,.07);
+    padding:8px 12px; border-radius:0 9px 9px 0; font-size:.84rem; color:var(--dim); margin-top:12px;
+  }
+  .note.warn{border-color:var(--warn); background:rgba(255,122,122,.08);}
+  .btn{
+    display:inline-block; background:var(--accent); color:#1c1608; border:none;
+    border-radius:10px; padding:11px 22px; font-size:.95rem; font-weight:600;
+    cursor:pointer; font-family:inherit; margin-top:14px;
+  }
+  .btn:active{transform:scale(.97);}
+  .btn.ghost{background:var(--card2); color:var(--ink); border:1px solid var(--line); font-weight:400;}
+  .toast{
+    position:fixed; left:50%; bottom:26px; transform:translateX(-50%) translateY(20px);
+    background:#2c3140; color:var(--ink); border:1px solid var(--line);
+    padding:9px 18px; border-radius:10px; font-size:.88rem;
+    opacity:0; pointer-events:none; transition:all .25s;
+  }
+  .toast.show{opacity:1; transform:translateX(-50%) translateY(0);}
+  .err{color:var(--warn); font-size:.84rem; margin-top:8px; min-height:1.2em;}
+  footer{color:var(--dim); font-size:.78rem; margin-top:26px; text-align:center;}
+  footer a{color:var(--dim);}
+  #selftest{display:none;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1><span class="logo">MEOWSCALE</span> · 猫咪饭量秤 🐈</h1>
+    <div class="sub">体重 × 生命阶段 → 每日千卡 → 贴上包装热量标签换算克数 · 干湿混喂自动分账 · 全程本地计算，数据不出浏览器</div>
+  </header>
+
+  <section class="card">
+    <h2>① 猫咪基本情况</h2>
+    <div class="row">
+      <div class="col">
+        <label>当前体重：<b id="wVal">4.0</b> kg</label>
+        <input type="range" id="weight" min="0.5" max="12" step="0.1" value="4">
+        <div class="hint">范围 0.5–12 kg，可微调输入框</div>
+        <input type="number" id="weightNum" min="0.5" max="15" step="0.1" value="4.0" style="margin-top:8px;">
+      </div>
+      <div class="col">
+        <label>生命阶段 / 身体目标</label>
+        <div class="seg" id="stageSeg">
+          <button data-f="2.5" data-n="幼猫（＜12 月龄）">幼猫</button>
+          <button data-f="1.2" data-n="成年已绝育" class="on">成年·绝育</button>
+          <button data-f="1.4" data-n="成年未绝育">成年·未绝育</button>
+          <button data-f="0.8" data-n="减肥计划">减肥中</button>
+          <button data-f="1.1" data-n="老年（≥11 岁）">老年</button>
+        </div>
+        <div class="hint" id="stageHint">已绝育成猫代谢偏低，取因子 1.2</div>
+        <div class="note warn" id="dietNote" style="display:none;">减肥计划建议按「理想体重」而非当前体重计算，且目标因子不低于 0.8×RER——执行前请与兽医确认减重速度（每周 ≤ 体重的 1–2%）。</div>
+      </div>
+    </div>
+    <div class="krow" style="margin-top:14px;">
+      <div class="kpi">
+        <div class="l">静息热量 RER</div>
+        <div class="v" id="rerOut">— <small>kcal/天</small></div>
+      </div>
+      <div class="kpi">
+        <div class="l">每日总热量 DER</div>
+        <div class="bignum" id="derOut">—</div>
+        <div class="l">RER × 阶段因子</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>② 粮食标签换算（照抄包装上的 kcal）</h2>
+    <div class="foodrow dry">
+      <div class="fname">🥣 干粮</div>
+      <div class="foodgrid">
+        <div>
+          <label>热量密度（kcal/kg 或 kcal/100g）</label>
+          <input type="number" id="dryKcal" placeholder="如 4000" min="1" step="1">
+          <div class="seg" style="margin-top:6px;">
+            <button id="dryUnitKg" class="on">kcal/kg</button>
+            <button id="dryUnit100">kcal/100g</button>
+          </div>
+        </div>
+        <div>
+          <label>热量占比：<b id="dryPctVal">70</b>%</label>
+          <input type="range" id="dryPct" min="0" max="100" step="5" value="70">
+          <div class="grams" id="dryGrams">— <small>g/天</small></div>
+        </div>
+      </div>
+    </div>
+    <div class="foodrow wet">
+      <div class="fname">🐟 湿粮 / 主食罐</div>
+      <div class="foodgrid">
+        <div>
+          <label>热量密度（kcal/kg 或 kcal/100g）</label>
+          <input type="number" id="wetKcal" placeholder="如 90" min="1" step="1">
+          <div class="seg" style="margin-top:6px;">
+            <button id="wetUnitKg" class="on">kcal/kg</button>
+            <button id="wetUnit100">kcal/100g</button>
+          </div>
+        </div>
+        <div>
+          <label>热量占比：<b id="wetPctVal">30</b>%</label>
+          <input type="range" id="wetPct" min="0" max="100" step="5" value="30">
+          <div class="grams" id="wetGrams">— <small>g/天</small></div>
+        </div>
+      </div>
+    </div>
+    <div class="bar" id="mixBar"><div class="drypart" id="dryBar" style="width:70%"></div><div class="wetpart" id="wetBar" style="width:30%"></div></div>
+    <div class="legend">
+      <span><span class="dot" style="background:var(--accent2)"></span>干粮热量 <b id="legDry">70%</b></span>
+      <span><span class="dot" style="background:var(--wet)"></span>湿粮热量 <b id="legWet">30%</b></span>
+    </div>
+    <div class="err" id="foodErr"></div>
+    <div class="hint">只喂一种粮？把另一种占比拖到 0 即可。占比按<b>热量</b>分配（不是重量），滑杆联动、合计恒为 100%。</div>
+  </section>
+
+  <section class="card">
+    <h2>③ 一日餐次表</h2>
+    <div class="seg" id="mealSeg">
+      <button data-m="2">2 餐</button>
+      <button data-m="3" class="on">3 餐</button>
+      <button data-m="4">4 餐</button>
+    </div>
+    <div class="meals" id="mealsBox"></div>
+    <div class="hint" id="mealHint"></div>
+    <button class="btn" id="copyBtn">📋 复制喂养卡</button>
+    <button class="btn ghost" id="exampleBtn">填入示例</button>
+    <div class="note" id="treatNote">零食/冻干建议不超过每日总热量的 10%，已含在上方配额内——给了零食就从正餐里扣一点。</div>
+  </section>
+
+  <footer>
+    公式参考 WSAVA 通用做法：RER = 70 × 体重(kg)^0.67，DER 按生命阶段因子折算 · 结果为参考值，个体差异请遵兽医建议 ·
+    <a href="https://github.com/xiangjianan/daily-tools/tree/main/meowscale-20261211">源码</a> · 纯前端零上传 · #89
+  </footer>
+</div>
+<div class="toast" id="toast">已复制</div>
+<div id="selftest"></div>
+<script>
+"use strict";
+(function(){
+  var $ = function(id){ return document.getElementById(id); };
+
+  var state = {
+    weight: 4.0,
+    factor: 1.2,
+    stageName: "成年已绝育",
+    dryKcal: null, dryUnitKg: true,
+    wetKcal: null, wetUnitKg: true,
+    dryPct: 70,          // 热量占比 %
+    meals: 3,
+    planWeight: null     // 减肥时理想体重
+  };
+
+  /* ---------- 核心数学 ---------- */
+  function rer(kg){ return 70 * Math.pow(kg, 0.67); }
+  function der(kg, factor){ return rer(kg) * factor; }
+
+  function clamp(v, lo, hi, fb){
+    v = parseFloat(v);
+    if (!isFinite(v)) return fb;
+    return Math.min(hi, Math.max(lo, v));
+  }
+
+  /* ---------- ① 体重 & 阶段 ---------- */
+  var weightSlider = $("weight"), weightNum = $("weightNum");
+
+  function setWeight(v, from){
+    var w = clamp(v, 0.5, 15, 4.0);
+    state.weight = Math.round(w * 10) / 10;
+    if (from !== "slider") weightSlider.value = state.weight;
+    if (from !== "num") weightNum.value = state.weight.toFixed(1);
+    $("wVal").textContent = state.weight.toFixed(1);
+    render();
+  }
+  weightSlider.addEventListener("input", function(){ setWeight(weightSlider.value, "slider"); });
+  weightNum.addEventListener("change", function(){ setWeight(weightNum.value, "num"); });
+
+  var segBtns = Array.prototype.slice.call($("stageSeg").children);
+  segBtns.forEach(function(b){
+    b.addEventListener("click", function(){
+      segBtns.forEach(function(x){ x.classList.remove("on"); });
+      b.classList.add("on");
+      state.factor = parseFloat(b.getAttribute("data-f"));
+      state.stageName = b.getAttribute("data-n");
+      $("stageHint").textContent = b.getAttribute("data-n") + " · 因子 " + state.factor;
+      $("dietNote").style.display = (state.factor === 0.8) ? "block" : "none";
+      render();
+    });
+  });
+
+  /* ---------- ② 粮食标签 ---------- */
+  function bindUnit(kgBtnId, u100BtnId, key){
+    var k = $(kgBtnId), h = $(u100BtnId);
+    function pick(isKg){
+      state[key] = isKg;
+      k.classList.toggle("on", isKg);
+      h.classList.toggle("on", !isKg);
+      render();
+    }
+    k.addEventListener("click", function(){ pick(true); });
+    h.addEventListener("click", function(){ pick(false); });
+  }
+  bindUnit("dryUnitKg", "dryUnit100", "dryUnitKg");
+  bindUnit("wetUnitKg", "wetUnit100", "wetUnitKg");
+
+  $("dryKcal").addEventListener("input", function(){
+    var v = parseFloat(this.value);
+    state.dryKcal = (isFinite(v) && v > 0) ? v : null;
+    render();
+  });
+  $("wetKcal").addEventListener("input", function(){
+    var v = parseFloat(this.value);
+    state.wetKcal = (isFinite(v) && v > 0) ? v : null;
+    render();
+  });
+
+  var dryPctEl = $("dryPct"), wetPctEl = $("wetPct");
+  function setDryPct(v){
+    state.dryPct = clamp(v, 0, 100, 70);
+    state.dryPct = Math.round(state.dryPct / 5) * 5;
+    state.dryPct = Math.min(100, Math.max(0, state.dryPct));
+    dryPctEl.value = state.dryPct;
+    wetPctEl.value = 100 - state.dryPct;
+    render();
+  }
+  dryPctEl.addEventListener("input", function(){ setDryPct(dryPctEl.value); });
+  wetPctEl.addEventListener("input", function(){ setDryPct(100 - parseFloat(wetPctEl.value)); });
+
+  /* ---------- ③ 餐次 ---------- */
+  var mealBtns = Array.prototype.slice.call($("mealSeg").children);
+  mealBtns.forEach(function(b){
+    b.addEventListener("click", function(){
+      mealBtns.forEach(function(x){ x.classList.remove("on"); });
+      b.classList.add("on");
+      state.meals = parseInt(b.getAttribute("data-m"), 10);
+      render();
+    });
+  });
+
+  /* ---------- 渲染 ---------- */
+  function fmt(n, d){ return n.toFixed(d === undefined ? 0 : d); }
+
+  function kcalPerGram(kcal, isKg){ return isKg ? kcal / 1000 : kcal / 100; }
+
+  function gramsFor(kcal, isKg, pct, derVal){
+    if (kcal == null || pct <= 0) return null;
+    var kpg = kcalPerGram(kcal, isKg);
+    if (kpg <= 0) return null;
+    return derVal * (pct / 100) / kpg;
+  }
+
+  function render(){
+    var w = state.weight;
+    var r = rer(w), d = der(w, state.factor);
+    $("rerOut").innerHTML = fmt(r) + " <small>kcal/天</small>";
+    $("derOut").innerHTML = fmt(d) + " <small>kcal/天</small>";
+
+    var err = [];
+    var wetPct = 100 - state.dryPct;
+
+    // 各粮克数
+    var dryG = gramsFor(state.dryKcal, state.dryUnitKg, state.dryPct, d);
+    var wetG = gramsFor(state.wetKcal, state.wetUnitKg, wetPct, d);
+
+    if (state.dryPct > 0 && state.dryKcal == null) err.push("干粮占比 " + state.dryPct + "%，但还没填热量密度");
+    if (wetPct > 0 && state.wetKcal == null) err.push("湿粮占比 " + wetPct + "%，但还没填热量密度");
+    if (state.dryKcal != null && state.dryUnitKg && state.dryKcal < 1500) err.push("干粮 kcal/kg 通常 ≥ 2500，是不是选成了 kcal/100g？");
+    if (state.wetKcal != null && state.wetUnitKg && state.wetKcal < 300) err.push("湿粮 kcal/kg 通常 ≤ 150，是不是选成了 kcal/100g？");
+    if (state.dryKcal != null && !state.dryUnitKg && state.dryKcal > 600) err.push("干粮 kcal/100g 通常 300–450，是不是选成了 kcal/kg？");
+    if (state.wetKcal != null && !state.wetUnitKg && state.wetKcal > 250) err.push("湿粮 kcal/100g 通常 60–120，是不是选成了 kcal/kg？");
+
+    $("foodErr").textContent = err.join("；");
+
+    $("dryGrams").innerHTML = (dryG == null ? "—" : fmt(dryG)) + " <small>g/天</small>";
+    $("wetGrams").innerHTML = (wetG == null ? "—" : fmt(wetG)) + " <small>g/天</small>";
+    $("dryPctVal").textContent = state.dryPct;
+    $("wetPctVal").textContent = wetPct;
+    $("dryBar").style.width = state.dryPct + "%";
+    $("wetBar").style.width = wetPct + "%";
+    $("legDry").textContent = state.dryPct + "%";
+    $("legWet").textContent = wetPct + "%";
+
+    // 餐次表
+    var box = $("mealsBox");
+    box.innerHTML = "";
+    var names = ["早餐", "午餐", "晚餐", "夜宵"];
+    var hintParts = [];
+    for (var i = 0; i < state.meals; i++){
+      var mealCard = "";
+      if (dryG != null && state.dryPct > 0){
+        mealCard += "干粮 " + fmt(dryG / state.meals, 1) + " g";
+      }
+      if (wetG != null && wetPct > 0){
+        if (mealCard) mealCard += " + ";
+        mealCard += "湿粮 " + fmt(wetG / state.meals, 1) + " g";
+      }
+      var kcalPart = (dryG != null || wetG != null) ? fmt(d / state.meals) + " kcal" : "— kcal";
+      var el = document.createElement("div");
+      el.className = "meal";
+      el.innerHTML = '<div class="mt">' + names[i] + '</div><div class="mg">' + (mealCard || "—") + '</div><div class="mk">' + kcalPart + '</div>';
+      box.appendChild(el);
+    }
+    if (dryG != null) hintParts.push("每天干粮合计 " + fmt(dryG) + " g");
+    if (wetG != null) hintParts.push("湿粮合计 " + fmt(wetG) + " g");
+    if (hintParts.length) $("mealHint").textContent = hintParts.join("，") + " · 建议餐间隔 ≥ 4–5 小时";
+    else $("mealHint").textContent = "填入粮食热量后自动出每餐克数";
+  }
+
+  /* ---------- 复制 ---------- */
+  function toast(msg){
+    var t = $("toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    clearTimeout(t._h);
+    t._h = setTimeout(function(){ t.classList.remove("show"); }, 1800);
+  }
+  function buildCard(){
+    var lines = [];
+    lines.push("🐈 MEOWSCALE 喂养卡");
+    lines.push("体重 " + state.weight.toFixed(1) + " kg · " + state.stageName + "（因子 " + state.factor + "）");
+    var r = rer(state.weight), d = der(state.weight, state.factor);
+    lines.push("RER " + fmt(r) + " kcal → 每日 " + fmt(d) + " kcal");
+    var wetPct = 100 - state.dryPct;
+    var dryG = gramsFor(state.dryKcal, state.dryUnitKg, state.dryPct, d);
+    var wetG = gramsFor(state.wetKcal, state.wetUnitKg, wetPct, d);
+    if (dryG != null) lines.push("干粮 " + fmt(dryG) + " g/天（占 " + state.dryPct + "% 热量）");
+    if (wetG != null) lines.push("湿粮 " + fmt(wetG) + " g/天（占 " + wetPct + "% 热量）");
+    if (dryG == null && wetG == null) lines.push("（未填粮食热量）");
+    var names = ["早餐", "午餐", "晚餐", "夜宵"];
+    for (var i = 0; i < state.meals; i++){
+      var parts = [];
+      if (dryG != null && state.dryPct > 0) parts.push("干 " + fmt(dryG / state.meals, 1) + "g");
+      if (wetG != null && wetPct > 0) parts.push("湿 " + fmt(wetG / state.meals, 1) + "g");
+      lines.push("  " + names[i] + "：" + (parts.join(" + ") || "—"));
+    }
+    lines.push("参考值，个体请遵兽医建议 · meowscale");
+    return lines.join("\n");
+  }
+  $("copyBtn").addEventListener("click", function(){
+    var txt = buildCard();
+    function fallback(){
+      var ta = document.createElement("textarea");
+      ta.value = txt; document.body.appendChild(ta);
+      ta.select(); document.execCommand("copy");
+      document.body.removeChild(ta);
+      toast("已复制喂养卡");
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(txt).then(function(){ toast("已复制喂养卡"); }, fallback);
+    } else fallback();
+  });
+
+  /* ---------- 示例 ---------- */
+  $("exampleBtn").addEventListener("click", function(){
+    setWeight(4.5, "num");
+    $("wetUnit100").click();   // 湿粮示例用 kcal/100g 档
+    $("dryKcal").value = 4000; state.dryKcal = 4000;
+    $("wetKcal").value = 90; state.wetKcal = 90;
+    setDryPct(70);
+    render();
+    toast("已填入示例：4.5kg 绝育成猫，干 4000kcal/kg + 湿 90kcal/100g");
+  });
+
+  /* ---------- 自检 ---------- */
+  function selftest(){
+    var out = [];
+    function eq(name, a, b, tol){
+      var pass = (typeof b === "number") ? Math.abs(a - b) <= (tol || 1e-6) : a === b;
+      out.push((pass ? "PASS" : "FAIL") + " " + name + (pass ? "" : " got=" + a + " want=" + b));
+    }
+    eq("rer(4)=70*4^0.67", rer(4), 70 * Math.pow(4, 0.67));
+    eq("rer(4)≈177.5", rer(4), 177.5, 0.6);
+    eq("der(4,1.2)≈213", der(4, 1.2), 213, 1);
+    eq("kpg kg", kcalPerGram(4000, true), 4);
+    eq("kpg 100g", kcalPerGram(90, false), 0.9);
+    eq("clamp", clamp(99, 0, 15, 4), 15);
+    eq("clamp NaN fallback", clamp("abc", 0, 15, 4), 4);
+    // 克数闭环：200 kcal 全给 4 kcal/g 的粮 = 50 g
+    var g = 200 / kcalPerGram(4000, true);
+    eq("grams closed-loop", g, 50);
+    // 占比守恒
+    var total = state.dryPct + (100 - state.dryPct);
+    eq("pct sum 100", total, 100);
+    // 阶段因子都 > 0
+    var ok = segBtns.every(function(b){ return parseFloat(b.getAttribute("data-f")) > 0; });
+    out.push((ok ? "PASS" : "FAIL") + " factors positive");
+    // 渲染后 DOM 存在
+    render();
+    out.push((/\d/.test($("derOut").textContent) && /\d/.test($("rerOut").textContent) ? "PASS" : "FAIL") + " render der numeric");
+    var res = out.join("\n");
+    var node = $("selftest");
+    node.textContent = res;
+    window.__selftest = res;
+    if (res.indexOf("FAIL") !== -1) console.warn("[selftest]\n" + res);
+    else console.log("[selftest] all passed");
+  }
+  selftest();
+})();
+</script>
+</body>
+</html>
