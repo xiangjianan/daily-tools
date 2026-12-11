@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>YUELI 月历解码台 · 公历农历双向换算</title>
+<meta name="description" content="公历↔农历双向换算：干支生肖、节气节日、闰月、全年月相条，本地计算零上传。">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌙</text></svg>">
+<style>
+:root{--bg:#0d1117;--fg:#e6edf3;--mut:#8b949e;--line:#21262d;--acc:#f2c94c;--acc2:#58a6ff;--ok:#3fb950;--warn:#f0883e;--card:#161b22}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans SC",sans-serif;
+padding:max(20px,env(safe-area-inset-top)) 14px max(40px,env(safe-area-inset-bottom))}
+main{max-width:760px;margin:0 auto}
+h1{font-size:21px;letter-spacing:.5px}
+h1 i{font-style:normal;color:var(--mut);font-size:14px;font-weight:400;margin-left:8px}
+.sub{color:var(--mut);font-size:13px;margin:4px 0 18px}
+.tabs{display:flex;gap:8px;margin-bottom:14px}
+.tab{flex:1;text-align:center;padding:9px 6px;border:1px solid var(--line);border-radius:10px;color:var(--mut);cursor:pointer;user-select:none;font-size:14px;background:transparent;transition:.15s}
+.tab.on{color:#111;background:var(--acc);border-color:var(--acc);font-weight:600}
+.panel{display:none}
+.panel.on{display:block}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+input[type=date]{background:var(--card);border:1px solid var(--line);color:var(--fg);border-radius:10px;padding:10px 12px;font-size:16px;min-width:200px;flex:1}
+input[type=date]:focus{outline:none;border-color:var(--acc)}
+select{background:var(--card);border:1px solid var(--line);color:var(--fg);border-radius:10px;padding:10px;font-size:15px;flex:1;min-width:90px;-webkit-appearance:none;appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--mut) 50%),linear-gradient(135deg,var(--mut) 50%,transparent 50%);background-position:calc(100% - 18px) 50%,calc(100% - 13px) 50%;background-size:5px 5px;background-repeat:no-repeat;padding-right:32px}
+select:focus{outline:none;border-color:var(--acc)}
+.btn{border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:10px;padding:9px 16px;font-size:14px;cursor:pointer;white-space:nowrap;transition:.15s}
+.btn:active{transform:scale(.97)}
+.btn.acc{background:var(--acc2);border-color:var(--acc2);color:#0d1117;font-weight:600}
+.hint{color:var(--mut);font-size:12.5px;margin:-6px 0 10px}
+.err{display:none;background:#3d1518;border:1px solid #f85149;color:#ffb3ad;border-radius:10px;padding:10px 14px;font-size:13.5px;margin-bottom:12px}
+.card{display:none;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 18px 14px;margin-bottom:16px}
+.card.on{display:block}
+.moon{font-size:44px;line-height:1;float:right;margin-left:12px;filter:drop-shadow(0 0 12px rgba(242,201,76,.35))}
+.lunar-big{font-size:26px;font-weight:700;letter-spacing:1px}
+.lunar-big em{font-style:normal;color:var(--acc)}
+.solar-line{color:var(--mut);font-size:13.5px;margin-top:2px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.chip{border:1px solid var(--line);border-radius:999px;padding:3px 12px;font-size:12.5px;color:var(--fg);background:#0d1117}
+.chip.f{border-color:var(--warn);color:var(--warn);font-weight:600}
+.chip.t{border-color:var(--ok);color:var(--ok)}
+.chip.g{color:var(--mut)}
+.count{margin-top:12px;font-size:13.5px;color:var(--fg)}
+.count b{color:var(--acc)}
+.sec{margin:6px 0 10px}
+.sec h2{font-size:13px;color:var(--mut);font-weight:600;letter-spacing:1px;margin-bottom:8px}
+.strip{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 12px 10px}
+.strip svg{width:100%;height:auto;display:block}
+.strip .cap{color:var(--mut);font-size:12px;margin-top:6px;text-align:center}
+.mini{color:var(--mut);font-size:12px;margin-top:8px;line-height:1.5}
+footer{margin-top:26px;color:var(--mut);font-size:12px;line-height:1.7}
+footer a{color:var(--acc2);text-decoration:none}
+#selftest-result{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:var(--mut);margin-top:16px;white-space:pre-wrap}
+.copy-ok{color:var(--ok)!important;border-color:var(--ok)!important}
+@media (max-width:560px){.lunar-big{font-size:22px}.moon{font-size:36px}h1{font-size:19px}}
+</style>
+</head>
+<body>
+<main>
+<h1>🌙 YUELI 月历解码台<i>公历 ⇄ 农历</i></h1>
+<p class="sub">爸妈的农历生日、传统节日在哪天？双向换算 + 干支生肖 + 节气节日，1900–2100 全离线本地计算，零上传。</p>
+
+<div class="tabs">
+  <div class="tab on" id="tab-s" onclick="setMode('s')">公历 → 农历</div>
+  <div class="tab" id="tab-l" onclick="setMode('l')">农历 → 公历</div>
+</div>
+
+<div class="err" id="err"></div>
+
+<!-- 公历 → 农历 -->
+<div class="panel on" id="panel-s">
+  <div class="row">
+    <input type="date" id="sdate" min="1900-01-31" max="2100-12-31">
+    <button class="btn" onclick="pickToday()">今天</button>
+    <button class="btn" onclick="pickCNY()">下个春节</button>
+  </div>
+  <p class="hint">直接敲日期，或点「今天」。也可粘贴生日？不行——选就完了。</p>
+</div>
+
+<!-- 农历 → 公历 -->
+<div class="panel" id="panel-l">
+  <div class="row">
+    <select id="ly" onchange="fillMonths()"></select>
+    <select id="lm" onchange="fillDays()"></select>
+    <select id="ld"></select>
+    <button class="btn acc" onclick="l2sGo()">换算</button>
+  </div>
+  <p class="hint">月份带「闰」字样的只有真有闰月的年份才出现；小月没有三十，选项里就不给你。</p>
+</div>
+
+<!-- 结果卡 -->
+<div class="card" id="card">
+  <div class="moon" id="moon">🌙</div>
+  <div class="lunar-big" id="lunar-big"></div>
+  <div class="solar-line" id="solar-line"></div>
+  <div class="chips" id="chips"></div>
+  <div class="count" id="count"></div>
+  <div class="row" style="margin:14px 0 0">
+    <button class="btn" id="copyBtn" onclick="copyCard()">📋 复制备忘卡</button>
+  </div>
+</div>
+
+<!-- 全年月相条 -->
+<div class="sec">
+  <h2 id="strip-title">农历年月相条</h2>
+  <div class="strip">
+    <svg id="strip" viewBox="0 0 720 86" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div class="cap" id="strip-cap">每个月的宽度 ∝ 真实天数，悬停/点按查看公历起止；有闰月的年份会在对应位置多出一段。</div>
+  </div>
+</div>
+
+<div class="mini">
+  · 干支与生肖按农历年（正月初一）分界；八字排盘习惯按「立春」分界，两者在正月初一至立春之间会有差异，排八字请以立春口径为准。<br>
+  · 数据口径：经典阴阳历谱表（1900–2100，源自开源 solarlunar / calendar.js 数据系），2050 年之后个别日期与其他天文历表可能有一日之差。<br>
+  · 除夕=腊月最后一天（小月二十九、大月三十），小年按北方腊月廿三口径。
+</div>
+
+<footer>第 90 期 · <a href="../">每日创意小工具</a> · 数据表取自开源 <a href="https://github.com/wmzy/solarlunar" rel="noopener">solarlunar</a>（MIT）· 纯前端本地计算，零网络请求</footer>
+<div id="selftest-result"></div>
+</main>
+
+<script>
+'use strict';
+/* ===== 数据表：经典阴阳历谱 1900–2100（solarlunar, MIT） ===== */
+const LI=[0x04bd8,0x04ae0,0x0a570,0x054d5,0x0d260,0x0d950,0x16554,0x056a0,0x09ad0,0x055d2,0x04ae0,0x0a5b6,0x0a4d0,0x0d250,0x1d255,0x0b540,0x0d6a0,0x0ada2,0x095b0,0x14977,0x04970,0x0a4b0,0x0b4b5,0x06a50,0x06d40,0x1ab54,0x02b60,0x09570,0x052f2,0x04970,0x06566,0x0d4a0,0x0ea50,0x06e95,0x05ad0,0x02b60,0x186e3,0x092e0,0x1c8d7,0x0c950,0x0d4a0,0x1d8a6,0x0b550,0x056a0,0x1a5b4,0x025d0,0x092d0,0x0d2b2,0x0a950,0x0b557,0x06ca0,0x0b550,0x15355,0x04da0,0x0a5b0,0x14573,0x052b0,0x0a9a8,0x0e950,0x06aa0,0x0aea6,0x0ab50,0x04b60,0x0aae4,0x0a570,0x05260,0x0f263,0x0d950,0x05b57,0x056a0,0x096d0,0x04dd5,0x04ad0,0x0a4d0,0x0d4d4,0x0d250,0x0d558,0x0b540,0x0b6a0,0x195a6,0x095b0,0x049b0,0x0a974,0x0a4b0,0x0b27a,0x06a50,0x06d40,0x0af46,0x0ab60,0x09570,0x04af5,0x04970,0x064b0,0x074a3,0x0ea50,0x06b58,0x05ac0,0x0ab60,0x096d5,0x092e0,0x0c960,0x0d954,0x0d4a0,0x0da50,0x07552,0x056a0,0x0abb7,0x025d0,0x092d0,0x0cab5,0x0a950,0x0b4a0,0x0baa4,0x0ad50,0x055d9,0x04ba0,0x0a5b0,0x15176,0x052b0,0x0a930,0x07954,0x06aa0,0x0ad50,0x05b52,0x04b60,0x0a6e6,0x0a4e0,0x0d260,0x0ea65,0x0d530,0x05aa0,0x076a3,0x096d0,0x04afb,0x04ad0,0x0a4d0,0x1d0b6,0x0d250,0x0d520,0x0dd45,0x0b5a0,0x056d0,0x055b2,0x049b0,0x0a577,0x0a4b0,0x0aa50,0x1b255,0x06d20,0x0ada0,0x14b63,0x09370,0x049f8,0x04970,0x064b0,0x168a6,0x0ea50,0x06b20,0x1a6c4,0x0aae0,0x092e0,0x0d2e3,0x0c960,0x0d557,0x0d4a0,0x0da50,0x05d55,0x056a0,0x0a6d0,0x055d4,0x052d0,0x0a9b8,0x0a950,0x0b4a0,0x0b6a6,0x0ad50,0x055a0,0x0aba4,0x0a5b0,0x052b0,0x0b273,0x06930,0x07337,0x06aa0,0x0ad50,0x14b55,0x04b60,0x0a570,0x054e4,0x0d160,0x0e968,0x0d520,0x0daa0,0x16aa6,0x056d0,0x04ae0,0x0a9d4,0x0a4d0,0x0d150,0x0f252,0x0d520];
+const LT=['9778397bd097c36b0b6fc9274c91aa','97b6b97bd19801ec9210c965cc920e','97bcf97c3598082c95f8c965cc920f','97bd0b06bdb0722c965ce1cfcc920f','b027097bd097c36b0b6fc9274c91aa','97b6b97bd19801ec9210c965cc920e','97bcf97c359801ec95f8c965cc920f','97bd0b06bdb0722c965ce1cfcc920f','b027097bd097c36b0b6fc9274c91aa','97b6b97bd19801ec9210c965cc920e','97bcf97c359801ec95f8c965cc920f','97bd0b06bdb0722c965ce1cfcc920f','b027097bd097c36b0b6fc9274c91aa','9778397bd19801ec9210c965cc920e','97b6b97bd19801ec95f8c965cc920f','97bd09801d98082c95f8e1cfcc920f','97bd097bd097c36b0b6fc9210c8dc2','9778397bd197c36c9210c9274c91aa','97b6b97bd19801ec95f8c965cc920e','97bd09801d98082c95f8e1cfcc920f','97bd097bd097c36b0b6fc9210c8dc2','9778397bd097c36c9210c9274c91aa','97b6b97bd19801ec95f8c965cc920e','97bcf97c3598082c95f8e1cfcc920f','97bd097bd097c36b0b6fc9210c8dc2','9778397bd097c36c9210c9274c91aa','97b6b97bd19801ec9210c965cc920e','97bcf97c3598082c95f8c965cc920f','97bd097bd097c35b0b6fc920fb0722','9778397bd097c36b0b6fc9274c91aa','97b6b97bd19801ec9210c965cc920e','97bcf97c3598082c95f8c965cc920f','97bd097bd097c35b0b6fc920fb0722','9778397bd097c36b0b6fc9274c91aa','97b6b97bd19801ec9210c965cc920e','97bcf97c359801ec95f8c965cc920f','97bd097bd097c35b0b6fc920fb0722','9778397bd097c36b0b6fc9274c91aa','97b6b97bd19801ec9210c965cc920e','97bcf97c359801ec95f8c965cc920f','97bd097bd097c35b0b6fc920fb0722','9778397bd097c36b0b6fc9274c91aa','97b6b97bd19801ec9210c965cc920e','97bcf97c359801ec95f8c965cc920f','97bd097bd07f595b0b6fc920fb0722','9778397bd097c36b0b6fc9210c8dc2','9778397bd19801ec9210c9274c920e','97b6b97bd19801ec95f8c965cc920f','97bd07f5307f595b0b0bc920fb0722','7f0e397bd097c36b0b6fc9210c8dc2','9778397bd097c36c9210c9274c920e','97b6b97bd19801ec95f8c965cc920f','97bd07f5307f595b0b0bc920fb0722','7f0e397bd097c36b0b6fc9210c8dc2','9778397bd097c36c9210c9274c91aa','97b6b97bd19801ec9210c965cc920e','97bd07f1487f595b0b0bc920fb0722','7f0e397bd097c36b0b6fc9210c8dc2','9778397bd097c36b0b6fc9274c91aa','97b6b97bd19801ec9210c965cc920e','97bcf7f1487f595b0b0bb0b6fb0722','7f0e397bd097c35b0b6fc920fb0722','9778397bd097c36b0b6fc9274c91aa','97b6b97bd19801ec9210c965cc920e','97bcf7f1487f595b0b0bb0b6fb0722','7f0e397bd097c35b0b6fc920fb0722','9778397bd097c36b0b6fc9274c91aa','97b6b97bd19801ec9210c965cc920e','97bcf7f1487f531b0b0bb0b6fb0722','7f0e397bd097c35b0b6fc920fb0722','9778397bd097c36b0b6fc9274c91aa','97b6b97bd19801ec9210c965cc920e','97bcf7f1487f531b0b0bb0b6fb0722','7f0e397bd07f595b0b6fc920fb0722','9778397bd097c36b0b6fc9274c91aa','97b6b97bd19801ec9210c9274c920e','97bcf7f0e47f531b0b0bb0b6fb0722','7f0e397bd07f595b0b0bc920fb0722','9778397bd097c36b0b6fc9210c91aa','97b6b97bd197c36c9210c9274c920e','97bcf7f0e47f531b0b0bb0b6fb0722','7f0e397bd07f595b0b0bc920fb0722','9778397bd097c36b0b6fc9210c8dc2','9778397bd097c36c9210c9274c920e','97b6b7f0e47f531b0723b0b6fb0722','7f0e37f5307f595b0b0bc920fb0722','7f0e397bd097c36b0b6fc9210c8dc2','9778397bd097c36b0b70c9274c91aa','97b6b7f0e47f531b0723b0b6fb0721','7f0e37f1487f595b0b0bb0b6fb0722','7f0e397bd097c35b0b6fc9210c8dc2','9778397bd097c36b0b6fc9274c91aa','97b6b7f0e47f531b0723b0b6fb0721','7f0e27f1487f595b0b0bb0b6fb0722','7f0e397bd097c35b0b6fc920fb0722','9778397bd097c36b0b6fc9274c91aa','97b6b7f0e47f531b0723b0b6fb0721','7f0e27f1487f531b0b0bb0b6fb0722','7f0e397bd097c35b0b6fc920fb0722','9778397bd097c36b0b6fc9274c91aa','97b6b7f0e47f531b0723b0b6fb0721','7f0e27f1487f531b0b0bb0b6fb0722','7f0e397bd097c35b0b6fc920fb0722','9778397bd097c36b0b6fc9274c91aa','97b6b7f0e47f531b0723b0b6fb0721','7f0e27f1487f531b0b0bb0b6fb0722','7f0e397bd07f595b0b0bc920fb0722','9778397bd097c36b0b6fc9274c91aa','97b6b7f0e47f531b0723b0787b0721','7f0e27f0e47f531b0b0bb0b6fb0722','7f0e397bd07f595b0b0bc920fb0722','9778397bd097c36b0b6fc9210c91aa','97b6b7f0e47f149b0723b0787b0721','7f0e27f0e47f531b0723b0b6fb0722','7f0e397bd07f595b0b0bc920fb0722','9778397bd097c36b0b6fc9210c8dc2','977837f0e37f149b0723b0787b0721','7f07e7f0e47f531b0723b0b6fb0722','7f0e37f5307f595b0b0bc920fb0722','7f0e397bd097c35b0b6fc9210c8dc2','977837f0e37f14998082b0787b0721','7f07e7f0e47f531b0723b0b6fb0721','7f0e37f1487f595b0b0bb0b6fb0722','7f0e397bd097c35b0b6fc9210c8dc2','977837f0e37f14998082b0787b06bd','7f07e7f0e47f531b0723b0b6fb0721','7f0e27f1487f531b0b0bb0b6fb0722','7f0e397bd097c35b0b6fc920fb0722','977837f0e37f14998082b0787b06bd','7f07e7f0e47f531b0723b0b6fb0721','7f0e27f1487f531b0b0bb0b6fb0722','7f0e397bd097c35b0b6fc920fb0722','977837f0e37f14998082b0787b06bd','7f07e7f0e47f531b0723b0b6fb0721','7f0e27f1487f531b0b0bb0b6fb0722','7f0e397bd07f595b0b0bc920fb0722','977837f0e37f14998082b0787b06bd','7f07e7f0e47f531b0723b0b6fb0721','7f0e27f1487f531b0b0bb0b6fb0722','7f0e397bd07f595b0b0bc920fb0722','977837f0e37f14998082b0787b06bd','7f07e7f0e47f149b0723b0787b0721','7f0e27f0e47f531b0b0bb0b6fb0722','7f0e397bd07f595b0b0bc920fb0722','977837f0e37f14998082b0723b06bd','7f07e7f0e37f149b0723b0787b0721','7f0e27f0e47f531b0723b0b6fb0722','7f0e397bd07f595b0b0bc920fb0722','977837f0e37f14898082b0723b02d5','7ec967f0e37f14998082b0787b0721','7f07e7f0e47f531b0723b0b6fb0722','7f0e37f1487f595b0b0bb0b6fb0722','7f0e37f0e37f14898082b0723b02d5','7ec967f0e37f14998082b0787b0721','7f07e7f0e47f531b0723b0b6fb0722','7f0e37f1487f531b0b0bb0b6fb0722','7f0e37f0e37f14898082b0723b02d5','7ec967f0e37f14998082b0787b06bd','7f07e7f0e47f531b0723b0b6fb0721','7f0e37f1487f531b0b0bb0b6fb0722','7f0e37f0e37f14898082b072297c35','7ec967f0e37f14998082b0787b06bd','7f07e7f0e47f531b0723b0b6fb0721','7f0e27f1487f531b0b0bb0b6fb0722','7f0e37f0e37f14898082b072297c35','7ec967f0e37f14998082b0787b06bd','7f07e7f0e47f531b0723b0b6fb0721','7f0e27f1487f531b0b0bb0b6fb0722','7f0e37f0e366aa89801eb072297c35','7ec967f0e37f14998082b0787b06bd','7f07e7f0e47f149b0723b0787b0721','7f0e27f1487f531b0b0bb0b6fb0722','7f0e37f0e366aa89801eb072297c35','7ec967f0e37f14998082b0723b06bd','7f07e7f0e47f149b0723b0787b0721','7f0e27f0e47f531b0723b0b6fb0722','7f0e37f0e366aa89801eb072297c35','7ec967f0e37f14998082b0723b06bd','7f07e7f0e37f14998083b0787b0721','7f0e27f0e47f531b0723b0b6fb0722','7f0e37f0e366aa89801eb072297c35','7ec967f0e37f14898082b0723b02d5','7f07e7f0e37f14998082b0787b0721','7f07e7f0e47f531b0723b0b6fb0722','7f0e36665b66aa89801e9808297c35','665f67f0e37f14898082b0723b02d5','7ec967f0e37f14998082b0787b0721','7f07e7f0e47f531b0723b0b6fb0722','7f0e36665b66a449801e9808297c35','665f67f0e37f14898082b0723b02d5','7ec967f0e37f14998082b0787b06bd','7f07e7f0e47f531b0723b0b6fb0721','7f0e36665b66a449801e9808297c35','665f67f0e37f14898082b072297c35','7ec967f0e37f14998082b0787b06bd','7f07e7f0e47f531b0723b0b6fb0721','7f0e26665b66a449801e9808297c35','665f67f0e37f1489801eb072297c35','7ec967f0e37f14998082b0787b06bd','7f07e7f0e47f531b0723b0b6fb0721','7f0e27f1487f531b0b0bb0b6fb0722'];
+const GAN='甲乙丙丁戊己庚辛壬癸',ZHI='子丑寅卯辰巳午未申酉戌亥',ANIMAL='鼠牛虎兔龙蛇马羊猴鸡狗猪';
+const MNAME=['正月','二月','三月','四月','五月','六月','七月','八月','九月','十月','冬月','腊月'];
+const DNUM=['初一','初二','初三','初四','初五','初六','初七','初八','初九','初十','十一','十二','十三','十四','十五','十六','十七','十八','十九','二十','廿一','廿二','廿三','廿四','廿五','廿六','廿七','廿八','廿九','三十'];
+const WK=['周日','周一','周二','周三','周四','周五','周六'];
+const TERM=['小寒','大寒','立春','雨水','惊蛰','春分','清明','谷雨','立夏','小满','芒种','夏至','小暑','大暑','立秋','处暑','白露','秋分','寒露','霜降','立冬','小雪','大雪','冬至'];
+const MOONPH=['🌑','🌒','🌓','🌔','🌕','🌖','🌗','🌘'];
+
+/* ===== 核心算法（移植自 solarlunar，MIT） ===== */
+function leapMonth(y){return LI[y-1900]&0xf;}
+function leapDays(y){return leapMonth(y)?((LI[y-1900]&0x10000)?30:29):0;}
+function monthDays(y,m){return LI[y-1900]&(0x10000>>m)?30:29;}
+function lYearDays(y){let sum=348;const info=LI[y-1900];for(let i=0x8000;i>0x8;i>>=1)sum+=(info&i)?1:0;return sum+leapDays(y);}
+function toGanZhi(n){return GAN[n%10]+ZHI[n%12];}
+function getTermOri(y,n){
+  const t=LT[y-1900];const info=[];
+  for(let i=0;i<6;i++)info.push(String(parseInt('0x'+t.substr(i*5,5))));
+  const cal=[];for(let i=0;i<6;i++){cal.push(info[i].substr(0,1),info[i].substr(1,2),info[i].substr(3,1),info[i].substr(4,2));}
+  return parseInt(cal[n-1]);
+}
+function solarDays(y,m){if(m===2)return((y%4===0&&y%100!==0)||y%400===0)?29:28;return[31,28,31,30,31,30,31,31,30,31,30,31][m-1];}
+
+function solar2lunar(y,m,d){
+  if(y<1900||y>2100)return null;
+  if(y===1900&&m===1&&d<31)return null;
+  if(m<1||m>12||d<1||d>solarDays(y,m))return null;
+  let offset=(Date.UTC(y,m-1,d)-Date.UTC(1900,0,31))/86400000;
+  let i,temp=0;
+  for(i=1900;i<2101&&offset>0;i++){temp=lYearDays(i);offset-=temp;}
+  if(offset<0){offset+=temp;i--;}
+  const year=i,leap=leapMonth(year);
+  let isLeap=false;
+  for(i=1;i<13&&offset>0;i++){
+    if(leap>0&&i===leap+1&&isLeap===false){--i;isLeap=true;temp=leapDays(year);}
+    else{temp=monthDays(year,i);}
+    if(isLeap===true&&i===leap+1)isLeap=false;
+    offset-=temp;
+  }
+  if(offset===0&&leap>0&&i===leap+1){
+    if(isLeap)isLeap=false;else{isLeap=true;--i;}
+  }
+  if(offset<0){offset+=temp;--i;}
+  const month=i,day=offset+1;
+  if(day<1||day>30)return null;
+  return{ly:year,lm:month,ld:day,leap:isLeap};
+}
+function lunar2solar(y,m,d,isLeapMonth){
+  if(isNaN(y)||isNaN(m)||isNaN(d))return null;
+  const leap=leapMonth(y);
+  if(isLeapMonth&&leap!==m)return null;
+  if((y===2100&&m===12&&d>1)||(y===1900&&m===1&&d<31))return null;
+  const md=monthDays(y,m);
+  if(y<1900||y>2100||d>md)return null;
+  let offset=0;
+  for(let i=1900;i<y;i++)offset+=lYearDays(i);
+  let lp=0,isAdd=false;
+  for(let i=1;i<m;i++){
+    lp=leapMonth(y);
+    if(!isAdd&&lp<=i&&lp>0){offset+=leapDays(y);isAdd=true;}
+    offset+=monthDays(y,i);
+  }
+  if(isLeapMonth)offset+=md;
+  const dt=new Date((offset+d-31)*86400000+Date.UTC(1900,1,30));
+  return new Date(dt.getUTCFullYear(),dt.getUTCMonth(),dt.getUTCDate());
+}
+
+/* ===== 节日 ===== */
+const FEST={'1-1':'春节','1-15':'元宵节','5-5':'端午节','7-7':'七夕节','8-15':'中秋节','9-9':'重阳节','12-8':'腊八节','12-23':'小年'};
+function lunarFestivals(l){ // l = solar2lunar 结果 → 当日农历节日名数组
+  const out=[];
+  if(l.leap)return out;
+  const k=l.lm+'-'+l.ld;
+  if(FEST[k])out.push(FEST[k]);
+  if(l.lm===12&&!FEST[k]&&l.ld===monthDays(l.ly,12))out.push('除夕');
+  else if(l.lm===12&&l.ld===monthDays(l.ly,12))out.push('除夕');
+  return out;
+}
+function fmtLunar(l){return(l.leap?'闰':'')+MNAME[l.lm-1]+DNUM[l.ld-1];}
+function gzYear(y){return toGanZhi(y-4);}
+function animal(y){return ANIMAL[(y-4)%12];}
+function moonIcon(l){const ph=(l.ld-1)/15.25;return MOONPH[Math.min(7,Math.floor(ph+0.5))];}
+function nextFestival(y,m,d){ // 从公历 y-m-d 起最近的农历节日
+  let best=null;
+  for(let yy=y;yy<=y+2&&yy<=2101;yy++){
+    for(const k in FEST){
+      const[mn,dn]=k.split('-').map(Number);
+      const dt=lunar2solar(yy,mn,dn,false);
+      if(!dt)continue;
+      const t=dt.getTime()-(new Date(y,m-1,d)).getTime();
+      if(t>=0&&(!best||t<best.t))best={t,name:FEST[k],dt};
+    }
+    const eve=lunar2solar(yy+1,1,1,false);
+    if(eve){const t=eve.getTime()-(new Date(y,m-1,d)).getTime()-86400000;
+      if(t>=0&&(!best||t<best.t))best={t,name:'除夕',dt:new Date(eve.getTime()-86400000)};}
+    if(best&&best.t<366*86400000*2&&yy>y)break;
+  }
+  return best;
+}
+
+/* ===== 渲染 ===== */
+const $=id=>document.getElementById(id);
+let curResult=null,curMode='s';
+function showErr(msg){const e=$('err');e.textContent=msg;e.style.display='block';$('card').classList.remove('on');}
+function hideErr(){$('err').style.display='none';}
+
+function setMode(m){curMode=m;
+  $('tab-s').classList.toggle('on',m==='s');$('tab-l').classList.toggle('on',m==='l');
+  $('panel-s').classList.toggle('on',m==='s');$('panel-l').classList.toggle('on',m==='l');
+  hideErr();
+}
+function parseYMD(s){const p=s.split('-').map(Number);return p.length===3?p:null;}
+
+function renderCard(l,solar){
+  curResult={l:l,solar:solar};
+  const y=solar.getFullYear(),m=solar.getMonth()+1,d=solar.getDate();
+  $('moon').textContent=moonIcon(l);
+  $('lunar-big').innerHTML='农历 '+gzYear(l.ly)+'（'+animal(l.ly)+'）年 <em>'+fmtLunar(l)+'</em>';
+  const term=isTermDay(y,m,d);
+  $('solar-line').textContent='公历 '+y+' 年 '+m+' 月 '+d+' 日 · '+WK[solar.getDay()]+' · 干支日 '+dayGZ(y,m,d)+(term?' · 今日「'+term+'」':'');
+  const chips=[];
+  lunarFestivals(l).forEach(f=>chips.push('<span class="chip f">🎉 '+f+'</span>'));
+  if(term)chips.push('<span class="chip t">☀️ '+term+'</span>');
+  chips.push('<span class="chip g">干支年 '+gzYear(l.ly)+'</span>');
+  chips.push('<span class="chip g">'+animal(l.ly)+'年</span>');
+  const nf=nextFestival(y,m,d);
+  if(nf){const days=Math.round(nf.t/86400000);
+    chips.push('<span class="chip">⏳ 距'+nf.name+' '+days+' 天</span>');}
+  $('chips').innerHTML=chips.join('');
+  $('count').innerHTML='';
+  $('card').classList.add('on');
+  drawStrip(l.ly);
+}
+function isTermDay(y,m,d){
+  for(let n=1;n<=24;n++){
+    if(n>=1&&n<=2&&getTermOri(y,n)===d&&m===1)return TERM[n-1];
+  }
+  const idx=(m-1)*2+1,idd=(m-1)*2+2;
+  if(m>=1&&m<=12){if(getTermOri(y,idd-1)===d)return TERM[idd-2];if(getTermOri(y,idd)===d)return TERM[idd-1];}
+  return null;
+}
+function dayGZ(y,m,d){
+  const dc=Date.UTC(y,m-1,1)/86400000+25567+10;
+  return toGanZhi(dc+d-1);
+}
+function s2lGo(){
+  hideErr();
+  const v=$('sdate').value;
+  if(!v){showErr('先选个日期吧——点日历，或直接点「今天」。');return;}
+  const p=parseYMD(v);
+  if(!p){showErr('这个日期格式读不懂，重新选一下？');return;}
+  const l=solar2lunar(p[0],p[1],p[2]);
+  if(!l){showErr('超出支持范围：本表覆盖公历 1900-01-31 至 2100-12-31。');return;}
+  const dt=new Date(p[0],p[1]-1,p[2]);
+  renderCard(l,dt);
+}
+function pickToday(){const n=new Date();$('sdate').value=n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0')+'-'+String(n.getDate()).padStart(2,'0');s2lGo();}
+function pickCNY(){const y=new Date().getFullYear();let dt=null;
+  for(let yy=y;yy<=y+1;yy++){const c=lunar2solar(yy,1,1,false);if(c&&c.getTime()>=Date.now()-86400000){dt=c;break;}}
+  if(dt){$('sdate').value=dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0');s2lGo();}
+}
+/* 农历 → 公历 */
+function fillYears(){
+  const sel=$('ly'),now=new Date().getFullYear();
+  let html='';
+  for(let y=2100;y>=1900;y--)html+='<option value="'+y+'"'+(y===now?' selected':'')+'>'+y+' 年（'+gzYear(y)+' '+animal(y)+'）</option>';
+  sel.innerHTML=html;
+}
+function fillMonths(){
+  const y=parseInt($('ly').value),leap=leapMonth(y);
+  let html='';
+  for(let m=1;m<=12;m++)html+='<option value="'+m+'"'+(m===1?' selected':'')+'>'+MNAME[m-1]+'</option>';
+  if(leap>0)html+='<option value="'+leap+'" data-leap="1">闰'+MNAME[leap-1]+'</option>';
+  $('lm').innerHTML=html;
+  fillDays();
+}
+function isLeapSel(){const o=$('lm').options[$('lm').selectedIndex];return o&&o.dataset.leap==='1';}
+function fillDays(){
+  const y=parseInt($('ly').value),m=parseInt($('lm').value);
+  const max=isLeapSel()?leapDays(y):monthDays(y,m);
+  let html='';
+  for(let d=1;d<=max;d++)html+='<option value="'+d+'"'+(d===1?' selected':'')+'>'+DNUM[d-1]+'</option>';
+  $('ld').innerHTML=html;
+}
+function l2sGo(){
+  hideErr();
+  const y=parseInt($('ly').value),m=parseInt($('lm').value),d=parseInt($('ld').value),lp=isLeapSel();
+  const dt=lunar2solar(y,m,d,lp);
+  if(!dt){showErr('这一天不存在：农历日期有大小月和闰月，换一年/一月试试。');return;}
+  const l=solar2lunar(dt.getFullYear(),dt.getMonth()+1,dt.getDate());
+  if(!l){showErr('换算结果超出支持范围。');return;}
+  renderCard(l,dt);
+}
+
+/* 全年月相条 SVG */
+function drawStrip(ly){
+  $('strip-title').textContent=ly+' 年（'+gzYear(ly)+' '+animal(ly)+'）农历全年月相条';
+  const leap=leapMonth(ly);
+  const months=[];
+  for(let m=1;m<=12;m++){
+    months.push({m:m,leap:false,days:monthDays(ly,m)});
+    if(leap===m)months.push({m:m,leap:true,days:leapDays(ly,m)});
+  }
+  const total=months.reduce((s,x)=>s+x.days,0);
+  const W=720,H=86,pad=2,gap=3;
+  let x=0,svg='';
+  months.forEach(function(b,idx){
+    const w=(b.days/total)*(W-2*pad)-(gap);
+    const bx=pad+x,by=18,bh=H-44;
+    const festivalsIn=Object.keys(FEST).filter(function(k){const p=k.split('-').map(Number);return p[0]===b.m&&!b.leap;});
+    const isLeap=b.leap;
+    const fill=isLeap?'#f0883e33':'#58a6ff22';
+    const stroke=isLeap?'#f0883e':'#58a6ff';
+    svg+='<g class="seg" data-i="'+idx+'" style="cursor:pointer">';
+    svg+='<rect x="'+bx.toFixed(1)+'" y="'+by+'" width="'+Math.max(w,6).toFixed(1)+'" height="'+bh+'" rx="5" fill="'+fill+'" stroke="'+stroke+'" stroke-width="1" stroke-opacity=".55"/>';
+    const label=(isLeap?'闰':'')+MNAME[b.m-1];
+    svg+='<text x="'+(bx+w/2).toFixed(1)+'" y="'+(by+bh/2+4)+'" text-anchor="middle" font-size="12" fill="'+(isLeap?'#f0883e':'#e6edf3')+'" font-weight="'+(isLeap?'600':'400')+'">'+label+'</text>';
+    svg+='<text x="'+(bx+w/2).toFixed(1)+'" y="'+(by+bh+14)+'" text-anchor="middle" font-size="10" fill="#8b949e">'+b.days+'天</text>';
+    // 节日圆点
+    let fx=bx+4;
+    festivalsIn.forEach(function(k){
+      const p=k.split('-').map(Number);
+      if(p[1]<=b.days){svg+='<circle cx="'+(bx+w/2).toFixed(1)+'" cy="'+(by-6)+'" r="3.2" fill="#f2c94c"/><text x="'+(bx+w/2).toFixed(1)+'" y="'+(by-11)+'" text-anchor="middle" font-size="9" fill="#f2c94c">'+FEST[k]+'</text>';}
+    });
+    // 点击目标
+    svg+='<rect x="'+bx.toFixed(1)+'" y="6" width="'+Math.max(w,6).toFixed(1)+'" height="'+(bh+24)+'" fill="transparent" class="hit" data-m="'+b.m+'" data-leap="'+(b.leap?1:0)+'"/>';
+    svg+='</g>';
+    x+=w+gap;
+  });
+  $('strip').innerHTML=svg;
+  $('strip-cap').textContent=ly+' 年共 '+total+' 天（'+(leap?('闰'+MNAME[leap-1]+leapDays(ly)+'天，'):'无闰月，')+'正月初一 = '+dateCN(lunar2solar(ly,1,1,false))+'）。点任意月份切到「农历 → 公历」模式。';
+  Array.prototype.forEach.call($('strip').querySelectorAll('.hit'),function(el){
+    el.addEventListener('click',function(){
+      setMode('l');
+      $('ly').value=ly;
+      fillMonths();
+      const m=parseInt(el.dataset.m);
+      const opts=$('lm').options;
+      for(let i=0;i<opts.length;i++){if(parseInt(opts[i].value)===m&&String(opts[i].dataset.leap||'0')===(el.dataset.leap==='1'?'1':'0')){$('lm').selectedIndex=i;break;}}
+      fillDays();
+      l2sGo();
+    });
+  });
+}
+function dateCN(dt){return dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0');}
+
+/* 复制备忘卡 */
+function copyCard(){
+  if(!curResult)return;
+  const l=curResult.l,s=curResult.solar;
+  const y=s.getFullYear(),m=s.getMonth()+1,d=s.getDate();
+  const term=isTermDay(y,m,d);
+  const nf=nextFestival(y,m,d);
+  const days=nf?Math.round(nf.t/86400000):null;
+  const nfDate=nf?nf.dt.getFullYear()+'年'+(nf.dt.getMonth()+1)+'月'+nf.dt.getDate()+'日':'';
+  const txt='【YUELI 月历备忘卡】\n公历 '+y+' 年 '+m+' 月 '+d+' 日（'+WK[s.getDay()]+'）\n农历 '+gzYear(l.ly)+'（'+animal(l.ly)+'）年 '+fmtLunar(l)+'\n干支日 '+dayGZ(y,m,d)+(term?('\n今日节气：'+term):'')+(nf?('\n距 '+nf.name+'（'+nfDate+'）还有 '+days+' 天'):'')+'\n— yueli 本地换算';
+  const done=function(){const b=$('copyBtn');b.classList.add('copy-ok');b.textContent='✓ 已复制，粘到家人群';
+    setTimeout(function(){b.classList.remove('copy-ok');b.textContent='📋 复制备忘卡';},1800);};
+  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).then(done,function(){fallbackCopy(txt);done();});}
+  else{fallbackCopy(txt);done();}
+}
+function fallbackCopy(t){
+  const ta=document.createElement('textarea');ta.value=t;ta.style.position='fixed';ta.style.opacity='0';
+  document.body.appendChild(ta);ta.select();try{document.execCommand('copy');}catch(e){}
+  document.body.removeChild(ta);
+}
+
+/* 绑定 */
+$('sdate').addEventListener('change',s2lGo);
+fillYears();
+pickToday();
+
+/* ===== 自测 ===== */
+function selftest(){
+  const asserts=[];
+  const eq=function(name,a,b){asserts.push({n:name,ok:a===b,d:a+' === '+b});};
+  const l=solar2lunar(2024,2,10);eq('2024春节',l.ly+'-'+l.lm+'-'+l.ld,'2024-1-1');
+  const l2=solar2lunar(2025,1,29);eq('2025春节',l2.ly+'-'+l2.lm+'-'+l2.ld,'2025-1-1');
+  const l3=solar2lunar(2026,2,17);eq('2026春节',l3.ly+'-'+l3.lm+'-'+l3.ld+'-'+gzYear(2026),'2026-1-1-丙午');
+  const l4=solar2lunar(2025,10,6);eq('2025中秋',l4.lm+'-'+l4.ld,'8-15');
+  const l5=solar2lunar(2026,9,25);eq('2026中秋',l5.lm+'-'+l5.ld,'8-15');
+  const l6=solar2lunar(2026,6,19);eq('2026端午',l6.lm+'-'+l6.ld,'5-5');
+  eq('闰2020',leapMonth(2020),4);eq('闰2023',leapMonth(2023),2);eq('闰2025',leapMonth(2025),6);eq('闰2026',leapMonth(2026),0);
+  const r=lunar2solar(2026,1,1,false);eq('反推2026春节',r.getFullYear()+'-'+(r.getMonth()+1)+'-'+r.getDate(),'2026-2-17');
+  const r2=lunar2solar(2025,8,15,false);eq('反推2025中秋',r2.getFullYear()+'-'+(r2.getMonth()+1)+'-'+r2.getDate(),'2025-10-6');
+  const r3=lunar2solar(2025,6,3,true);eq('反推闰六月初三',r3.getFullYear()+'-'+(r3.getMonth()+1)+'-'+r3.getDate(),'2025-7-27');
+  eq('2024腊月无三十',lunar2solar(2024,12,30,false),null);
+  eq('立春1987',getTermOri(1987,3),4);eq('立春2026',getTermOri(2026,3),4);
+  const t=solar2lunar(2026,12,12);eq('今天',fmtLunar(t),'冬月初四');
+  const now=new Date();const ln=solar2lunar(now.getFullYear(),now.getMonth()+1,now.getDate());
+  const back=lunar2solar(ln.ly,ln.lm,ln.ld,ln.leap);
+  eq('今天往返',back.getFullYear()+'-'+(back.getMonth()+1)+'-'+back.getDate(),now.getFullYear()+'-'+(now.getMonth()+1)+'-'+now.getDate());
+  const fails=asserts.filter(a=>!a.ok);
+  return asserts.length+' asserts, '+(fails.length?'FAIL '+fails.length+': '+fails.map(a=>a.n).join('; '):'all pass');
+}
+if(location.hash.indexOf('selftest')>=0){$('selftest-result').textContent='#selftest '+selftest();}
+</script>
+</body>
+</html>
