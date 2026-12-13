@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>FLUIDTYPE 流动字号工坊 · clamp() 流式字号计算器与解码器</title>
+<meta name="description" content="输入两端视口与字号即时生成 clamp() 流式字号，反向解码任意 clamp()，可视化钳制区与流动区，一键生成整套流动字阶。纯本地运行。">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🅰️</text></svg>">
+<style>
+:root{
+  --bg:#10141f;--panel:#171d2b;--panel2:#1d2436;--line:#2a3247;--fg:#e8edf6;--mut:#8e9ab3;
+  --acc:#7dd3fc;--acc2:#38bdf8;--amber:#fbbf24;--ok:#4ade80;--err:#f87171;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{background:var(--bg);color:var(--fg);
+  font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans SC",sans-serif;
+  padding:max(20px,env(safe-area-inset-top)) 14px 44px}
+main{max-width:760px;margin:0 auto}
+h1{font-size:24px;letter-spacing:.4px}
+h1 .zh{font-size:17px;color:var(--mut);font-weight:500;margin-left:8px}
+.sub{color:var(--mut);font-size:13.5px;margin:8px 0 22px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}
+h2{font-size:15.5px;margin-bottom:12px;display:flex;align-items:center;gap:8px}
+h2 .pill{font-size:11px;background:var(--panel2);border:1px solid var(--line);color:var(--mut);
+  border-radius:99px;padding:1px 9px;font-weight:400}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+label{display:block;font-size:12px;color:var(--mut);margin-bottom:4px}
+input[type=number],textarea,select{width:100%;background:var(--panel2);border:1px solid var(--line);
+  color:var(--fg);border-radius:9px;padding:9px 10px;font:14px/1.4 var(--mono);outline:none}
+input[type=number]:focus,textarea:focus,select:focus{border-color:var(--acc2)}
+input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{opacity:.4}
+.hint{font-size:12px;color:var(--mut);margin-top:4px}
+.err{color:var(--err);font-size:13px;margin-top:10px;display:none}
+.err.on{display:block}
+.warn{color:var(--amber);font-size:13px;margin-top:8px;display:none}
+.warn.on{display:block}
+.out{margin-top:14px}
+.expr{background:#0c111c;border:1px solid var(--line);border-radius:10px;padding:12px 14px;
+  font:13px/1.7 var(--mono);color:var(--acc);word-break:break-all;white-space:pre-wrap;cursor:pointer}
+.expr:hover{border-color:var(--acc2)}
+.expr .c1{color:var(--mut)}
+.metaline{font-size:12.5px;color:var(--mut);margin-top:8px}
+.metaline b{color:var(--fg);font-weight:600}
+.btnrow{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+button{background:var(--panel2);border:1px solid var(--line);color:var(--fg);border-radius:9px;
+  padding:8px 14px;font-size:13px;cursor:pointer;font-family:inherit}
+button:hover{border-color:var(--acc2);color:var(--acc)}
+button.primary{background:var(--acc2);border-color:var(--acc2);color:#06202e;font-weight:600}
+button.primary:hover{filter:brightness(1.1);color:#06202e}
+.chartwrap{margin-top:16px}
+svg.chart{width:100%;height:auto;display:block;touch-action:none}
+.sliderrow{display:flex;align-items:center;gap:12px;margin-top:14px}
+input[type=range]{flex:1;accent-color:var(--acc2);min-width:0;height:26px}
+.vwlabel{font:13px var(--mono);color:var(--acc);min-width:74px;text-align:right;font-variant-numeric:tabular-nums}
+.zonebadge{font-size:12px;border-radius:99px;padding:2px 10px;border:1px solid var(--line);color:var(--mut)}
+.zonebadge.fluid{color:var(--acc);border-color:var(--acc2)}
+.zonebadge.clamp{color:var(--amber);border-color:var(--amber)}
+.specimen{margin-top:14px;border-top:1px dashed var(--line);padding-top:14px}
+.specimen .demo{transition:none;line-height:1.25;letter-spacing:.01em}
+.specimen .px{font:12.5px var(--mono);color:var(--mut);margin-top:6px}
+.specimen .body{color:var(--mut);font-size:13.5px;margin-top:6px}
+.scaleg{margin-top:16px;border-top:1px dashed var(--line);padding-top:14px}
+.scaleg .grid{grid-template-columns:1fr 1fr;gap:10px}
+textarea{min-height:88px;resize:vertical}
+.decode .expr{margin-top:10px}
+.zonelist{margin-top:10px;font-size:13.5px;line-height:1.9}
+.zonelist .k{display:inline-block;background:var(--panel2);border:1px solid var(--line);
+  border-radius:7px;padding:0 8px;font:12.5px var(--mono);color:var(--acc)}
+.zonelist .a{color:var(--amber)}
+.toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(20px);
+  background:var(--panel2);border:1px solid var(--acc2);color:var(--acc);border-radius:10px;
+  padding:9px 18px;font-size:13.5px;opacity:0;pointer-events:none;transition:.25s;z-index:9}
+.toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+footer{color:var(--mut);font-size:12.5px;margin-top:22px;line-height:1.8}
+footer a{color:var(--acc)}
+.tabs{display:flex;gap:8px;margin-bottom:16px}
+.tabs button{flex:1;padding:10px;border-radius:10px;font-size:14px}
+.tabs button.on{background:var(--acc2);border-color:var(--acc2);color:#06202e;font-weight:600}
+#panelDecode.hidden{display:none}
+.hidden{display:none}
+@media(max-width:620px){
+  .grid{grid-template-columns:1fr 1fr}
+  h1{font-size:20px}h1 .zh{display:block;margin:4px 0 0}
+  .sliderrow{flex-wrap:wrap}.vwlabel{text-align:left;width:100%;min-width:0;order:3}
+}
+</style>
+</head>
+<body>
+<main>
+<h1>FLUIDTYPE<span class="zh">流动字号工坊 · clamp() 计算器与解码器</span></h1>
+<p class="sub">输入两端视口与字号 → 即时产出 clamp() 流式字号；反向粘贴任意 clamp() 解出断点；拖动滑杆亲眼看字号在「流动」还是被「钳制」。全部计算在浏览器本地完成，零上传。</p>
+
+<div class="tabs">
+  <button id="tabFwd" class="on">① 生成 clamp()</button>
+  <button id="tabDec">② 解码 clamp()</button>
+</div>
+
+<!-- ============ 正向生成 ============ -->
+<section class="card" id="panelFwd">
+  <h2>两端参数 <span class="pill">以 16px 根字号折算 rem 输出</span></h2>
+  <div class="grid">
+    <div><label for="iMinVw">最小视口 (px)</label><input id="iMinVw" type="number" value="375" min="1" step="1"></div>
+    <div><label for="iMaxVw">最大视口 (px)</label><input id="iMaxVw" type="number" value="1280" min="1" step="1"></div>
+    <div><label for="iMinSize">最小字号</label><input id="iMinSize" type="number" value="16" min="0" step="0.5"></div>
+    <div><label for="iMaxSize">最大字号</label><input id="iMaxSize" type="number" value="32" min="0" step="0.5"></div>
+  </div>
+  <div style="display:flex;gap:18px;margin-top:10px;flex-wrap:wrap">
+    <div><label>字号单位</label>
+      <select id="iUnit" style="width:110px"><option value="px">px</option><option value="rem">rem</option></select>
+    </div>
+    <div style="flex:1;min-width:180px;align-self:end">
+      <div class="hint">字号 ≤0 无意义；最大视口必须大于最小视口；字号单位选 rem 时按 16px 根字号折算。</div>
+    </div>
+  </div>
+  <div class="err" id="errFwd"></div>
+  <div class="warn" id="warnFwd"></div>
+
+  <div class="out" id="outFwd">
+    <div class="expr" id="exprOut" title="点击复制"></div>
+    <div class="metaline" id="metaOut"></div>
+    <div class="btnrow">
+      <button class="primary" id="btnCopyExpr">复制 clamp()</button>
+      <button id="btnCopyBrief">复制参数说明</button>
+    </div>
+
+    <div class="chartwrap">
+      <svg class="chart" id="chart" viewBox="0 0 760 264" role="img" aria-label="字号随视口变化曲线图"></svg>
+      <div class="sliderrow">
+        <span class="hint" style="margin:0;white-space:nowrap">视口宽度</span>
+        <input type="range" id="vSlider" min="320" max="1600" step="1" value="768">
+        <span class="vwlabel" id="vwLabel">768 px</span>
+        <span class="zonebadge fluid" id="zoneBadge">流动区</span>
+      </div>
+      <div class="specimen">
+        <div class="demo" id="specimen">字如流水，随视口而动</div>
+        <div class="px" id="pxRead"></div>
+        <div class="body">上面这行示例标题正在应用你生成的 clamp() ——拖动滑杆，低于最小视口会被钳在最小字号，高于最大视口被钳在最大字号，中间线性流动。</div>
+      </div>
+    </div>
+
+    <div class="scaleg">
+      <h2 style="margin-bottom:10px">整套流动字阶 <span class="pill">Utopia 式五档 · 沿用上面的两端视口</span></h2>
+      <div class="grid" style="grid-template-columns:1fr 1fr;max-width:420px">
+        <div><label for="gBase">基准字号 (px)</label><input id="gBase" type="number" value="16" min="1" step="0.5"></div>
+        <div><label for="gRatio">字阶比例</label>
+          <select id="gRatio">
+            <option value="1.067">1.067 · 小二度</option>
+            <option value="1.125">1.125 · 大二度</option>
+            <option value="1.2" selected>1.200 · 小三度</option>
+            <option value="1.25">1.250 · 大三度</option>
+            <option value="1.333">1.333 · 完全四度</option>
+          </select>
+        </div>
+      </div>
+      <div class="err" id="errScale"></div>
+      <div class="btnrow"><button class="primary" id="btnGenScale">生成 :root 变量块</button><button id="btnCopyScale">复制 CSS</button></div>
+      <div class="expr hidden" id="scaleOut" style="margin-top:10px"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 反向解码 ============ -->
+<section class="card decode hidden" id="panelDecode">
+  <h2>粘贴 clamp() <span class="pill">支持 rem/px 端点 + calc(…rem + …vw) 中间值</span></h2>
+  <textarea id="iClamp" placeholder="例如：&#10;clamp(1rem, 0.5856rem + 1.7681vw, 2rem);&#10;clamp(18px, calc(0.9rem + 1.2vw), 36px)"></textarea>
+  <div class="err" id="errDec"></div>
+  <div class="btnrow"><button class="primary" id="btnDecode">解码这个 clamp()</button><button id="btnDemoDec">填入示例</button></div>
+  <div id="decResult"></div>
+</section>
+
+<footer>
+  🅰️ FLUIDTYPE · 第 92 期 · 纯前端单文件，无网络请求、无 Cookie、无统计——你的参数只活在这一个页面里。<br>
+  参考 Utopia.fyi 流式字阶理念与 9elements Min-Max 计算器的品类思路，原创点在「反向解码 + 钳制区可视化 + 滑杆实况预览」三合一。<br>
+  <a href="../">← 返回每日工具目录</a>
+</footer>
+</main>
+<div class="toast" id="toast">已复制</div>
+
+<script>
+'use strict';
+/* ================= 常量与工具 ================= */
+var ROOT = 16;                 // rem 基准
+var VW_LO = 320, VW_HI = 1600; // 滑杆与图表域
+function $(id){ return document.getElementById(id); }
+function r4(x){ return Math.round(x*10000)/10000; }
+function r2(x){ return Math.round(x*100)/100; }
+function num(el){ var v = parseFloat(el.value); return isFinite(v) ? v : NaN; }
+function fmt(x){ return (Math.abs(x) >= 1000 ? r2(x) : r4(x)).toString(); }
+
+var toastTimer = null;
+function toast(msg){
+  var t = $('toast'); t.textContent = msg; t.classList.add('on');
+  clearTimeout(toastTimer); toastTimer = setTimeout(function(){ t.classList.remove('on'); }, 1600);
+}
+function copyText(text, msg){
+  function fallback(){
+    var ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try{ document.execCommand('copy'); toast(msg || '已复制'); }
+    catch(e){ toast('复制失败，请手动选择文本'); }
+    document.body.removeChild(ta);
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(function(){ toast(msg || '已复制'); }, fallback);
+  } else fallback();
+}
+
+/* ================= 核心数学 =================
+   preferred(Vpx) = minRem + k*(V - minVw)，k = (maxRem-minRem)/(maxVw-minVw)  [rem/px]
+   CSS 写法：clamp(minRem, calc(A rem + B vw), maxRem)
+   运行时 1vw = V/100 px = (V/100)/16 rem，故 B vw = B*V/1600 rem → B = 1600k，
+   常数项 A = minRem - k*minVw（rem），恰好还原直线。 */
+function buildParams(minVw, maxVw, minPx, maxPx){
+  var minRem = minPx / ROOT, maxRem = maxPx / ROOT;
+  var k = (maxVw - minVw) === 0 ? 0 : (maxRem - minRem) / (maxVw - minVw);
+  var B = 1600 * k, A = minRem - k * minVw;
+  return { minVw:minVw, maxVw:maxVw, minPx:minPx, maxPx:maxPx, minRem:minRem, maxRem:maxRem, k:k, A:A, B:B };
+}
+function exprOf(p){
+  var pref = Math.abs(p.A) < 1e-9
+    ? fmt(p.B) + 'vw'
+    : 'calc(' + fmt(p.A) + 'rem + ' + fmt(p.B) + 'vw)';
+  return 'clamp(' + fmt(p.minRem) + 'rem, ' + pref + ', ' + fmt(p.maxRem) + 'rem)';
+}
+function sizeAt(p, V){
+  if (V <= p.minVw) return p.minPx;
+  if (V >= p.maxVw) return p.maxPx;
+  return p.minPx + (p.maxPx - p.minPx) * (V - p.minVw) / (p.maxVw - p.minVw);
+}
+function zoneAt(p, V){ return V < p.minVw ? 'clamp-lo' : (V > p.maxVw ? 'clamp-hi' : 'fluid'); }
+
+/* ================= 输入读取与校验 ================= */
+function readInputs(){
+  var minVw = num($('iMinVw')), maxVw = num($('iMaxVw'));
+  var minS = num($('iMinSize')), maxS = num($('iMaxSize'));
+  var unit = $('iUnit').value;              // 'px' | 'rem'
+  var minPx = unit === 'rem' ? minS * ROOT : minS;
+  var maxPx = unit === 'rem' ? maxS * ROOT : maxS;
+  var err = '';
+  if (isNaN(minVw) || isNaN(maxVw) || isNaN(minS) || isNaN(maxS)) err = '四个框都要填数字，空着或者带了别的字符可不行。';
+  else if (minVw < 1 || maxVw < 1) err = '视口宽度得是正数（像素），不能小于 1。';
+  else if (maxVw <= minVw) err = '最大视口（' + maxVw + 'px）必须大于最小视口（' + minVw + 'px），否则没有「流动」的区间。';
+  else if (minPx <= 0 || maxPx <= 0) err = '字号得是正数，0 或负数没有排版意义。';
+  return { err:err, p:(err ? null : buildParams(minVw, maxVw, minPx, maxPx)),
+           warn:(!err && maxPx < minPx) };
+}
+
+/* ================= SVG 图表 ================= */
+var SVGNS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs, text){
+  var e = document.createElementNS(SVGNS, tag);
+  for (var k in attrs) e.setAttribute(k, attrs[k]);
+  if (text != null) e.textContent = text;
+  return e;
+}
+function renderChart(p, curV){
+  var svg = $('chart'); svg.innerHTML = '';
+  var W = 760, H = 264, L = 54, R = 18, T = 22, Bm = 40;
+  var x = function(V){ return L + (V - VW_LO) / (VW_HI - VW_LO) * (W - L - R); };
+  var lo = Math.min(p.minPx, p.maxPx), hi = Math.max(p.minPx, p.maxPx);
+  var pad = Math.max((hi - lo) * 0.18, 2);
+  var yLo = lo - pad, yHi = hi + pad;
+  var y = function(s){ return T + (yHi - s) / (yHi - yLo) * (H - T - Bm); };
+
+  // 钳制区底色（解码出的断点可能在图表域外，宽度兜底为 0）
+  svg.appendChild(el('rect', { x:x(VW_LO), y:T, width:Math.max(0, x(p.minVw)-x(VW_LO)), height:H-T-Bm,
+    fill:'rgba(251,191,36,.07)' }));
+  svg.appendChild(el('rect', { x:x(p.maxVw), y:T, width:Math.max(0, x(VW_HI)-x(p.maxVw)), height:H-T-Bm,
+    fill:'rgba(251,191,36,.07)' }));
+  // 流动区底色
+  svg.appendChild(el('rect', { x:x(p.minVw), y:T, width:Math.max(0, x(p.maxVw)-x(p.minVw)), height:H-T-Bm,
+    fill:'rgba(56,189,248,.06)' }));
+  // 网格横线
+  [lo, hi].forEach(function(s){
+    svg.appendChild(el('line', { x1:L, x2:W-R, y1:y(s), y2:y(s), stroke:'#2a3247', 'stroke-dasharray':'3 4' }));
+    svg.appendChild(el('text', { x:L-8, y:y(s)+4, fill:'#8e9ab3', 'font-size':11, 'text-anchor':'end' }, r2(s)+'px'));
+  });
+  // 曲线：钳制段（虚线琥珀）+ 流动段（实线青）
+  svg.appendChild(el('path', { d:'M'+x(VW_LO)+' '+y(p.minPx)+' H'+x(p.minVw), stroke:'#fbbf24',
+    'stroke-width':2.5, fill:'none', 'stroke-dasharray':'6 5' }));
+  svg.appendChild(el('path', { d:'M'+x(p.minVw)+' '+y(p.minPx)+' L'+x(p.maxVw)+' '+y(p.maxPx),
+    stroke:'#38bdf8', 'stroke-width':2.5, fill:'none' }));
+  svg.appendChild(el('path', { d:'M'+x(p.maxVw)+' '+y(p.maxPx)+' H'+x(VW_HI), stroke:'#fbbf24',
+    'stroke-width':2.5, fill:'none', 'stroke-dasharray':'6 5' }));
+  // 断点竖线
+  [p.minVw, p.maxVw].forEach(function(v, i){
+    svg.appendChild(el('line', { x1:x(v), x2:x(v), y1:T, y2:H-Bm, stroke:'#3d4a68', 'stroke-width':1 }));
+    svg.appendChild(el('text', { x:x(v), y:H-Bm+16, fill:'#8e9ab3', 'font-size':11, 'text-anchor':'middle' },
+      v + (i===0 ? ' 流动起点' : ' 流动终点')));
+  });
+  svg.appendChild(el('text', { x:x(VW_LO), y:H-Bm+16, fill:'#8e9ab3', 'font-size':11, 'text-anchor':'middle' }, '320'));
+  svg.appendChild(el('text', { x:x(VW_HI), y:H-Bm+16, fill:'#8e9ab3', 'font-size':11, 'text-anchor':'middle' }, '1600'));
+  // 指针
+  var cx = x(Math.max(VW_LO, Math.min(VW_HI, curV)));
+  var cy = y(sizeAt(p, curV));
+  svg.appendChild(el('line', { x1:cx, x2:cx, y1:T, y2:H-Bm, stroke:'#e8edf6', 'stroke-width':1, 'stroke-dasharray':'2 4' }));
+  svg.appendChild(el('circle', { cx:cx, cy:cy, r:5.5, fill:'#38bdf8', stroke:'#10141f', 'stroke-width':2 }));
+  svg.appendChild(el('text', { x:cx, y:cy-11, fill:'#e8edf6', 'font-size':12, 'text-anchor':'middle', 'font-weight':600 },
+    r2(sizeAt(p, curV)) + 'px @ ' + curV));
+}
+
+/* ================= 正向渲染 ================= */
+var curP = null;
+function renderFwd(){
+  var r = readInputs();
+  var errEl = $('errFwd'), warnEl = $('warnFwd');
+  errEl.classList.toggle('on', !!r.err); errEl.textContent = r.err;
+  warnEl.classList.toggle('on', r.warn);
+  warnEl.textContent = r.warn ? '提醒：最大字号小于最小字号 —— 字号会随视口变大而变小（负斜率），CSS 合法，但确认这是你想要的效果。' : '';
+  $('outFwd').classList.toggle('hidden', !!r.err);
+  if (r.err) { curP = null; return; }
+  var p = r.p; curP = p;
+  $('exprOut').innerHTML = '<span class="c1">/* font-size */</span>\n' + exprOf(p);
+  $('metaOut').innerHTML = '斜率 <b>视口每 +100px，字号约 ' + (p.k*ROOT*100 >= 0 ? '+' : '−') + fmt(Math.abs(p.k*ROOT*100)) + 'px</b>（' + fmt(p.B) + 'vw）｜流动区间 <b>' +
+    p.minVw + '–' + p.maxVw + 'px</b>｜区间外分别钳在 <b>' + r2(p.minPx) + 'px</b> 与 <b>' + r2(p.maxPx) + 'px</b>' +
+    '｜中点 ' + Math.round((p.minVw+p.maxVw)/2) + 'px 时约 <b>' + r2(sizeAt(p, (p.minVw+p.maxVw)/2)) + 'px</b>';
+  $('specimen').style.fontSize = exprOf(p);
+  updateSlider();
+}
+function updateSlider(){
+  if (!curP) return;
+  var V = parseInt($('vSlider').value, 10);
+  $('vwLabel').textContent = V + ' px';
+  var z = zoneAt(curP, V);
+  var badge = $('zoneBadge');
+  badge.className = 'zonebadge ' + (z === 'fluid' ? 'fluid' : 'clamp');
+  badge.textContent = z === 'fluid' ? '流动区' : (z === 'clamp-lo' ? '钳制 · 最小字号' : '钳制 · 最大字号');
+  $('pxRead').textContent = '当前视口 ' + V + 'px → 实际字号 ≈ ' + r2(sizeAt(curP, V)) + 'px（' +
+    (z === 'fluid' ? '线性流动中' : z === 'clamp-lo' ? '已锁在最小字号' : '已锁在最大字号') + '）';
+  renderChart(curP, V);
+}
+
+/* ================= 字阶生成 ================= */
+function genScale(){
+  var errEl = $('errScale');
+  errEl.classList.remove('on');
+  if (!curP){ errEl.textContent = '先把上面的两端参数填合法。'; errEl.classList.add('on'); return; }
+  var base = num($('gBase')), ratio = parseFloat($('gRatio').value);
+  if (isNaN(base) || base <= 0){ errEl.textContent = '基准字号得是正数。'; errEl.classList.add('on'); return; }
+  var steps = [-1, 0, 1, 2, 3];
+  var lines = steps.map(function(s){
+    var size = base * Math.pow(ratio, s);
+    var p = buildParams(curP.minVw, curP.maxVw, size, size);
+    return '  --step-' + (s === -1 ? '-1' : s) + ': ' + exprOf(p) + ';';
+  });
+  var css = ':root {\n' + lines.join('\n') + '\n}';
+  var out = $('scaleOut');
+  out.classList.remove('hidden');
+  out.innerHTML = '<span class="c1">/* ' + base + 'px 基准 × ' + ratio + ' 比例 · 视口 ' + curP.minVw + '→' + curP.maxVw + 'px */</span>\n' + css;
+  return css;
+}
+
+/* ================= 反向解码 ================= */
+function splitTop(s){
+  var parts = [], depth = 0, cur = '';
+  for (var i = 0; i < s.length; i++){
+    var c = s[i];
+    if (c === '(') depth++;
+    if (c === ')') depth--;
+    if (c === ',' && depth === 0){ parts.push(cur); cur = ''; }
+    else cur += c;
+  }
+  parts.push(cur);
+  return parts.map(function(x){ return x.trim(); });
+}
+function parseLen(tok){
+  var m = tok.match(/^([+-]?[\d.]+)\s*(rem|px)$/i);
+  if (!m) return null;
+  var v = parseFloat(m[1]);
+  if (!isFinite(v)) return null;
+  return m[2].toLowerCase() === 'rem' ? v * ROOT : v;   // 归一到 px
+}
+function parsePreferred(tok){
+  var t = tok.replace(/\s+/g, '');
+  if (/^calc\((.+)\)$/i.test(t)) t = t.replace(/^calc\(/i, '').replace(/\)$/, '');
+  var re = /([+-]?[\d.]+)(rem|px|vw|%)/gi, m, A = 0, B = 0, hasPct = false, count = 0;
+  while ((m = re.exec(t)) !== null){
+    var v = parseFloat(m[1]); count++;
+    var u = m[2].toLowerCase();
+    if (u === 'rem') A += v * ROOT;
+    else if (u === 'px') A += v;
+    else if (u === 'vw') B += v;
+    else hasPct = true;
+  }
+  if (count === 0) return null;
+  return { A:A, B:B, hasPct:hasPct };
+}
+function decodeClamp(raw){
+  var s = raw.trim().replace(/;$/, '');
+  if (!/^clamp\s*\(/i.test(s)) return { err:'这不是以 clamp( 开头的表达式。目前只解码 clamp()，min()/max() 不在范围内。' };
+  var inner = s.replace(/^clamp\s*\(/i, '').replace(/\)\s*$/, '');
+  var parts = splitTop(inner);
+  if (parts.length !== 3) return { err:'clamp() 里应该有且只有 3 个逗号分隔的值，你这段数出来是 ' + parts.length + ' 个。' };
+  var minPx = parseLen(parts[0]), maxPx = parseLen(parts[2]);
+  var notes = [];
+  if (minPx === null) notes.push(parts[0].indexOf('vw') > -1 || parts[0].indexOf('%') > -1
+    ? '最小端含 vw/%（端点本身也随视口缩放），本解码器只支持固定端点。'
+    : '最小端「' + parts[0] + '」解析不了（支持 rem/px）。');
+  if (maxPx === null) notes.push(parts[2].indexOf('vw') > -1 || parts[2].indexOf('%') > -1
+    ? '最大端含 vw/%，本解码器只支持固定端点。'
+    : '最大端「' + parts[2] + '」解析不了（支持 rem/px）。');
+  if (minPx === null || maxPx === null) return { err:notes.join(' '), notes:notes };
+  var pref = parsePreferred(parts[1]);
+  if (!pref) return { err:'中间值「' + parts[1] + '」既不是固定长度也不是可解析的 calc() 表达式。' };
+  if (pref.hasPct) notes.push('中间值含 %（相对容器），已按视口外单位忽略其贡献——结果可能不准，请以浏览器实测为准。');
+  var p;
+  if (pref.B === 0){
+    notes.push('中间值不随视口变化（斜率为 0）——这个 clamp 实际上等于固定字号 ' + r2(pref.A) + 'px，两端只是保险丝。');
+    p = buildParams(1, 2, pref.A, pref.A);   // 退化：静态
+    p.static = true;
+  } else {
+    var k = pref.B / 1600;                   // rem/px：B vw = B*V/1600 rem
+    var Arem = pref.A / ROOT;
+    var minRem = minPx / ROOT, maxRem = maxPx / ROOT;
+    var minVw = (minRem - Arem) / k;
+    var maxVw = minPx === maxPx ? minVw : (maxRem - Arem) / k;
+    p = { minVw:minVw, maxVw:maxVw, minPx:minPx, maxPx:maxPx, minRem:minRem, maxRem:maxRem, k:k, A:Arem, B:pref.B };
+    if (minPx === maxPx) notes.push('两端相等（都是 ' + r2(minPx) + 'px），字号被死锁——中间值再怎么流动也被钳回同一个值。');
+    else if (minVw < 0) notes.push('反推出的流动起点在 ' + r2(minVw) + 'px（负视口）——现实中任何屏幕都会被钳在最小字号 ' + r2(minPx) + 'px，这个 clamp 的流动段形同虚设。');
+    else if (maxVw > 4000) notes.push('流动终点在 ' + r2(maxVw) + 'px，远超常见屏幕（≤1600px 基本全程在流动区）。');
+    else if (maxVw < 320) notes.push('流动终点在 ' + r2(maxVw) + 'px——比手机还窄，常见视口全程被钳在最小字号。');
+    else notes.push('低于 ' + r2(minVw) + 'px 钳在 ' + r2(minPx) + 'px，' + r2(minVw) + '–' + r2(maxVw) + 'px 之间线性流动，高于 ' + r2(maxVw) + 'px 钳在 ' + r2(maxPx) + 'px。');
+  }
+  return { p:p, notes:notes, parts:parts };
+}
+function renderDecode(){
+  var errEl = $('errDec'); errEl.classList.remove('on');
+  var resEl = $('decResult'); resEl.innerHTML = '';
+  var raw = $('iClamp').value;
+  if (!raw.trim()){ errEl.textContent = '先粘贴一个 clamp() 表达式，或点「填入示例」。'; errEl.classList.add('on'); return; }
+  var d = decodeClamp(raw);
+  if (d.err){ errEl.textContent = d.err; errEl.classList.add('on'); return; }
+  curP = d.p;
+  var html = '<div class="zonelist">';
+  html += '<div>✅ 解析成功：<span class="k">最小端 ' + r2(d.p.minPx) + 'px</span> <span class="k">中间值斜率 ' +
+    fmt(d.p.B) + 'vw</span> <span class="k">最大端 ' + r2(d.p.maxPx) + 'px</span></div>';
+  d.notes.forEach(function(n, i){ html += '<div class="' + (i === 0 && !d.p.static ? '' : 'a') + '">' + (i === 0 && !d.p.static ? '🔍 ' : '💡 ') + n + '</div>'; });
+  html += '</div>';
+  resEl.innerHTML = html;
+  // 复用正向视图：把解码参数载入输入框，图表/滑杆/示例全联动
+  // （静态/死锁 clamp 没有可流动区间，不载入，避免触发表单校验错误）
+  if (!d.p.static && d.p.minPx !== d.p.maxPx){
+    $('iMinVw').value = Math.max(1, Math.round(d.p.minVw));
+  $('iMaxVw').value = Math.max(2, Math.round(d.p.maxVw));
+  $('iUnit').value = 'px';
+  $('iMinSize').value = r2(d.p.minPx); $('iMaxSize').value = r2(d.p.maxPx);
+  renderFwd();
+  var v = Math.round(Math.max(VW_LO, Math.min(VW_HI, (d.p.minVw + d.p.maxVw) / 2)));
+  $('vSlider').value = v;
+  updateSlider();
+  toast('已解码并载入计算器');
+  } else {
+    toast('这是一个静态 clamp（不随视口流动）');
+  }
+}
+
+/* ================= 事件 ================= */
+$('tabFwd').addEventListener('click', function(){
+  $('tabFwd').classList.add('on'); $('tabDec').classList.remove('on');
+  $('panelFwd').classList.remove('hidden'); $('panelDecode').classList.add('hidden');
+});
+$('tabDec').addEventListener('click', function(){
+  $('tabDec').classList.add('on'); $('tabFwd').classList.remove('on');
+  $('panelDecode').classList.remove('hidden'); $('panelFwd').classList.add('hidden');
+});
+['iMinVw','iMaxVw','iMinSize','iMaxSize'].forEach(function(id){
+  $(id).addEventListener('input', renderFwd);
+});
+$('iUnit').addEventListener('change', renderFwd);
+$('vSlider').addEventListener('input', updateSlider);
+$('exprOut').addEventListener('click', function(){ if (curP) copyText(exprOf(curP), 'clamp() 已复制'); });
+$('btnCopyExpr').addEventListener('click', function(){ if (curP) copyText(exprOf(curP), 'clamp() 已复制'); });
+$('btnCopyBrief').addEventListener('click', function(){
+  if (!curP) return;
+  var txt = '流式字号参数：视口 ' + curP.minVw + '→' + curP.maxVw + 'px，字号 ' + r2(curP.minPx) + '→' + r2(curP.maxPx) +
+    'px，斜率 ' + fmt(curP.B) + 'vw。\n' + exprOf(curP);
+  copyText(txt, '参数说明已复制');
+});
+$('btnGenScale').addEventListener('click', function(){ var css = genScale(); if (css) toast('字阶已生成，点「复制 CSS」带走'); });
+$('btnCopyScale').addEventListener('click', function(){
+  var out = $('scaleOut');
+  var css = out.classList.contains('hidden') ? genScale() : out.textContent.replace(/\/\*[\s\S]*?\*\//, '').trim();
+  if (css) copyText(css, '字阶 CSS 已复制');
+});
+$('btnDecode').addEventListener('click', renderDecode);
+$('btnDemoDec').addEventListener('click', function(){
+  $('iClamp').value = 'clamp(1rem, 0.5856rem + 1.7681vw, 2rem);';
+  renderDecode();
+});
+
+/* ================= 自检 #selftest ================= */
+function selftest(){
+  var pass = 0, fail = 0;
+  function ok(cond, name){ if (cond){ pass++; } else { fail++; console.error('SELFTEST FAIL: ' + name); } }
+  // 1 正向：375-1280, 16-32
+  var p = buildParams(375, 1280, 16, 32);
+  ok(Math.abs(sizeAt(p, 375) - 16) < 1e-9, 'min clamp');
+  ok(Math.abs(sizeAt(p, 1280) - 32) < 1e-9, 'max clamp');
+  ok(Math.abs(sizeAt(p, 827.5) - 24) < 1e-9, 'mid linear');
+  ok(Math.abs(sizeAt(p, 200) - 16) < 1e-9 && Math.abs(sizeAt(p, 2000) - 32) < 1e-9, 'out of range clamp');
+  // 2 表达式与 CSS 直觉一致：calc(A rem + B vw) 在视口 V 还原 sizeAt/ROOT
+  ok(Math.abs(p.A + p.B * 800 / 1600 - (sizeAt(p, 800)/ROOT)) < 1e-9, 'css value identity');
+  // 3 解码往返
+  var d = decodeClamp(exprOf(p));
+  ok(!d.err && d.p && Math.abs(d.p.minVw - 375) < 0.1 && Math.abs(d.p.maxVw - 1280) < 0.1, 'round trip');
+  // 4 静态 clamp
+  var ds = decodeClamp('clamp(1rem, 2rem, 3rem)');
+  ok(!ds.err && ds.p && ds.p.static, 'static clamp detected');
+  // 5 两端相等的死锁 clamp
+  var ddl = decodeClamp('clamp(1rem, calc(0rem + 5vw), 1rem)');
+  ok(!ddl.err && ddl.notes.some(function(n){ return n.indexOf('死锁') > -1; }), 'dead lock note');
+  // 6 垃圾输入
+  ok(!!decodeClamp('hello world').err, 'garbage err');
+  ok(!decodeClamp('clamp(1rem, 2vw, 3rem)').err, 'vw-only preferred parses');
+  // 7 单位折算 rem 输入
+  var r = readInputsWith(375, 1280, 1, 2, 'rem');
+  ok(r.p && Math.abs(r.p.minPx - 16) < 1e-9 && Math.abs(r.p.maxPx - 32) < 1e-9, 'rem unit convert');
+  // 8 校验：maxVw <= minVw
+  var bad = readInputsWith(1280, 375, 16, 32, 'px');
+  ok(!!bad.err && bad.err.indexOf('必须大于') > -1, 'vw order guard');
+  // 9 校验：字号 0
+  ok(!!readInputsWith(375, 1280, 0, 32, 'px').err, 'zero size guard');
+  // 10 字阶：基准16 比例1.2，--step-1 最小端 = 19.2px
+  var ps1 = buildParams(375, 1280, 16*1.2, 16*1.2);
+  ok(Math.abs(ps1.minPx - 19.2) < 1e-9, 'scale step math');
+  // 11 负斜率警告路径不崩溃
+  var neg = buildParams(375, 1280, 32, 16);
+  ok(Math.abs(sizeAt(neg, 827.5) - 24) < 1e-9, 'negative slope linear');
+  // 12 chart 渲染有节点
+  renderChart(p, 700);
+  ok($('chart').childNodes.length > 12, 'chart nodes');
+  var sum = 'PASS:' + pass + ' FAIL:' + fail;
+  var div = document.createElement('div'); div.id = 'selftest-result';
+  div.textContent = sum; div.setAttribute('data-fail', String(fail));
+  document.body.appendChild(div);
+  document.title = sum;
+  return sum;
+}
+function readInputsWith(minVw, maxVw, minS, maxS, unit){
+  // 纯函数版 readInputs（供自检复用，不动 DOM）
+  var minPx = unit === 'rem' ? minS * ROOT : minS;
+  var maxPx = unit === 'rem' ? maxS * ROOT : maxS;
+  var err = '';
+  if ([minVw, maxVw, minS, maxS].some(isNaN)) err = '数字';
+  else if (minVw < 1 || maxVw < 1) err = '正数';
+  else if (maxVw <= minVw) err = '最大视口（' + maxVw + 'px）必须大于最小视口（' + minVw + 'px），否则没有「流动」的区间。';
+  else if (minPx <= 0 || maxPx <= 0) err = '字号';
+  return { err:err, p:err ? null : buildParams(minVw, maxVw, minPx, maxPx) };
+}
+
+/* ================= 启动 ================= */
+renderFwd();
+if (location.hash === '#selftest' || location.search.indexOf('selftest') > -1){
+  window.addEventListener('load', selftest);
+}
+</script>
+</body>
+</html>
