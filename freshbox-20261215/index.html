@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>FRESHBOX 冰箱临期雷达</title>
+<meta name="description" content="记下买过什么，一屏画出「先吃什么」：食材随新鲜度由绿渐红衰减，临期置顶，纯本地零上传。">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧊</text></svg>">
+<style>
+:root{
+  --bg:#0d1117;--panel:#161b22;--panel2:#1c2330;--fg:#e6edf3;--mut:#8b949e;
+  --line:#21262d;--acc:#58a6ff;--red:#e5534b;--amber:#d29922;--ok:#3fb950;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  background:var(--bg);color:var(--fg);
+  font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans SC",sans-serif;
+  padding:max(20px,env(safe-area-inset-top)) 14px max(40px,env(safe-area-inset-bottom));
+}
+main{max-width:760px;margin:0 auto}
+h1{font-size:21px;letter-spacing:.5px}
+h1 .en{color:var(--acc)}
+.sub{color:var(--mut);font-size:13px;margin:4px 0 18px}
+/* ── 添加区 ── */
+.add{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:10px}
+.addrow{display:flex;gap:8px;flex-wrap:wrap}
+input[type=text],input[type=number],input[type=date]{
+  background:var(--panel2);border:1px solid var(--line);border-radius:8px;color:var(--fg);
+  padding:9px 11px;font-size:15px;font-family:inherit;outline:none;min-width:0}
+input:focus{border-color:var(--acc)}
+#name{flex:1 1 170px}
+#days{width:86px}
+#buy{width:140px;color-scheme:dark}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.chip{
+  border:1px solid var(--line);background:var(--panel2);color:var(--mut);
+  border-radius:999px;padding:5px 12px;font-size:13px;cursor:pointer;user-select:none;
+  -webkit-tap-highlight-color:transparent;transition:.15s}
+.chip:hover{color:var(--fg);border-color:#30363d}
+.chip.on{background:#12233f;color:var(--acc);border-color:var(--acc);font-weight:600}
+.btn{
+  border:none;border-radius:8px;cursor:pointer;font-family:inherit;font-size:14px;font-weight:600;
+  padding:9px 16px;-webkit-tap-highlight-color:transparent;transition:.15s}
+.btn:active{transform:scale(.96)}
+.btn.acc{background:var(--acc);color:#04121f}
+.btn.ghost{background:var(--panel2);color:var(--mut);border:1px solid var(--line)}
+.btn.ghost:hover{color:var(--fg)}
+.addhint{color:var(--mut);font-size:12.5px;margin-top:10px}
+.addhint b{color:var(--amber);font-weight:600}
+/* ── 状态条 ── */
+.stats{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 12px;align-items:center}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 12px;font-size:13px;color:var(--mut)}
+.stat b{color:var(--fg);font-variant-numeric:tabular-nums;font-size:15px;margin-right:2px}
+.stat.hot b{color:var(--amber)} .stat.bad b{color:var(--red)} .stat.good b{color:var(--ok)}
+.stats .spacer{flex:1}
+/* ── 冰箱搁架 ── */
+.shelfwrap{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+.shelftitle{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.shelftitle h2{font-size:14px;color:var(--mut);font-weight:600;letter-spacing:1px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:10px}
+.item{
+  border-radius:10px;padding:11px 12px 12px;background:var(--panel2);
+  border:1px solid var(--line);position:relative;overflow:hidden;cursor:pointer;
+  -webkit-tap-highlight-color:transparent;transition:.15s}
+.item:hover{border-color:#3d4653}
+.item .top{display:flex;justify-content:space-between;align-items:baseline;gap:6px}
+.item .nm{font-weight:600;font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item .cat{font-size:11px;color:var(--mut);white-space:nowrap}
+.item .big{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.25;margin-top:2px}
+.item .big small{font-size:12px;font-weight:500;color:var(--mut);margin-left:2px}
+.item .bar{height:5px;border-radius:3px;background:#2a3140;margin-top:8px;overflow:hidden}
+.item .bar i{display:block;height:100%;border-radius:3px}
+.item .meta{font-size:11.5px;color:var(--mut);margin-top:7px}
+.item.expired{border-color:rgba(229,83,75,.55)}
+.item.soon{border-color:rgba(210,153,34,.45)}
+.item .acts{
+  display:none;gap:6px;margin-top:10px}
+.item.open .acts{display:flex}
+.item .acts .btn{flex:1;padding:7px 4px;font-size:12.5px}
+.item .acts .eat{background:var(--ok);color:#03130a}
+.item .acts .toss{background:var(--panel);color:var(--red);border:1px solid var(--red)}
+.item .acts .more{background:var(--panel);color:var(--mut);border:1px solid var(--line)}
+/* ── 空态 ── */
+.empty{text-align:center;padding:34px 10px;color:var(--mut)}
+.empty .face{font-size:44px;line-height:1}
+.empty p{margin:10px 0 14px;font-size:13.5px}
+/* ── 页脚 ── */
+.foot{margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.foot .note{color:var(--mut);font-size:12px;flex:1 1 240px;min-width:200px}
+.legend{display:flex;gap:10px;font-size:11.5px;color:var(--mut);margin-top:10px;flex-wrap:wrap}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+#selftest{margin-top:16px;font-size:12px;color:var(--mut)}
+#selftest.ok{color:#2ea043}#selftest.bad{color:var(--red)}
+#toast{
+  position:fixed;left:50%;bottom:max(22px,env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);
+  background:#262d3a;color:var(--fg);border:1px solid #3d4653;border-radius:10px;
+  padding:10px 18px;font-size:13.5px;opacity:0;pointer-events:none;transition:.25s;max-width:88vw;z-index:9}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+@media (max-width:420px){
+  .grid{grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+  #buy{width:126px}
+}
+</style>
+</head>
+<body>
+<main>
+  <h1>🧊 <span class="en">FRESHBOX</span> 冰箱临期雷达</h1>
+  <p class="sub">记下买过什么，一屏画出「先吃什么」——新鲜度由绿渐红衰减，临期自动置顶。数据只存在本机浏览器，不上传任何东西。</p>
+
+  <section class="add">
+    <div class="addrow">
+      <input type="text" id="name" placeholder="食材名，如：鸡胸肉 / 剩的红烧肉…" maxlength="20">
+      <input type="number" id="days" min="1" max="365" placeholder="天数" title="建议保质天数">
+      <input type="date" id="buy" title="买入/做好日期">
+      <button class="btn acc" id="addBtn">＋ 放进冰箱</button>
+    </div>
+    <div class="chips" id="chips"></div>
+    <p class="addhint">点类目胶囊自动填入<b>保守冷藏参考天数</b>（原包装/密封另计），天数可手改。</p>
+  </section>
+
+  <div class="stats" id="stats"></div>
+
+  <section class="shelfwrap">
+    <div class="shelftitle">
+      <h2>先吃榜 · 冷藏搁架</h2>
+      <button class="btn ghost" id="copyBtn" style="font-size:12.5px;padding:6px 12px">📋 复制清单</button>
+    </div>
+    <div class="grid" id="grid"></div>
+    <div class="legend">
+      <span><i style="background:hsl(120,55%,42%)"></i>新鲜</span>
+      <span><i style="background:hsl(45,70%,45%)"></i>尽快吃</span>
+      <span><i style="background:hsl(0,62%,50%)"></i>过期 · 变质就扔</span>
+      <span style="margin-left:auto">点卡片可吃掉 / 扔掉 / 再给1天</span>
+    </div>
+  </section>
+
+  <div class="foot">
+    <button class="btn ghost" id="demoBtn" style="font-size:12.5px">🥬 装满示例冰箱</button>
+    <button class="btn ghost" id="clearBtn" style="font-size:12.5px">🗑️ 清空</button>
+    <p class="note">天数为常见冷藏口径的保守参考（熟食剩菜 3 天、生肉海鲜 1–2 天…），仅供参考——发霉、异味、发黏就别赌了，扔。</p>
+  </div>
+
+  <p id="selftest"></p>
+</main>
+<div id="toast"></div>
+
+<script>
+'use strict';
+/* ───────────────────────── 数据 ───────────────────────── */
+const CATS=[
+  {k:'熟食剩菜',d:3,emoji:'🍚'},{k:'生肉',d:2,emoji:'🥩'},{k:'海鲜',d:1,emoji:'🐟'},
+  {k:'乳品',d:7,emoji:'🥛'},{k:'鸡蛋',d:21,emoji:'🥚'},{k:'叶菜',d:3,emoji:'🥬'},
+  {k:'瓜果',d:5,emoji:'🍅'},{k:'豆腐',d:3,emoji:'🧊'},{k:'菌菇',d:5,emoji:'🍄'},
+  {k:'面点',d:4,emoji:'🍞'},{k:'开封酱料',d:30,emoji:'🫙'}
+];
+const LS_KEY='freshbox.items.v1';
+let items=[];       // {id,name,cat,buy:'YYYY-MM-DD',days}
+let openId=null;    // 展开操作面板的卡片
+let eaten=0,tossed=0;
+
+/* ───────────────────────── 纯函数（可测） ───────────────────────── */
+function todayStr(){
+  const d=new Date();
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+// 把 YYYY-MM-DD 解析为本地 Date（避免 toISOString 的 UTC 坑）
+function parseLocal(s){
+  const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s||'');
+  if(!m)return null;
+  const d=new Date(+m[1],+m[2]-1,+m[3]);
+  return (d.getMonth()===+m[2]-1&&d.getDate()===+m[3])?d:null;
+}
+function dayDiff(a,b){ // a-b，单位天
+  const A=parseLocal(a),B=parseLocal(b);
+  if(!A||!B)return null;
+  return Math.round((A-B)/86400000);
+}
+// 剩余天数：>0 还剩几天，0 = 今天到期，<0 已过期 N 天
+function remainLeft(it,today){
+  const el=dayDiff(today||todayStr(),it.buy);
+  if(el===null)return null;
+  return it.days-el;
+}
+// 新鲜度比例 1→0（可 <0）
+function freshRatio(it,today){
+  const l=remainLeft(it,today);
+  if(l===null)return null;
+  return l/it.days;
+}
+// 绿→黄→红：hue = clamp(ratio,0,1)*120，再压暗避免刺眼
+function ratioColor(r){
+  const rr=Math.max(0,Math.min(1,r));
+  const hue=Math.round(rr*118);
+  return 'hsl('+hue+',62%,46%)';
+}
+function statusOf(it,today){
+  const l=remainLeft(it,today);
+  if(l===null)return 'err';
+  if(l<0)return 'expired';
+  if(l<=1)return 'soon';     // 今天/明天到期
+  return 'ok';
+}
+function remainLabel(l){
+  if(l===null)return '?';
+  if(l<0)return '过期 '+(-l)+' 天';
+  if(l===0)return '今天到期';
+  if(l===1)return '明天到期';
+  return '剩 '+l+' 天';
+}
+// 先吃榜排序：剩余天数升序，同天数按买入早的在前
+function sortByUrgency(list,today){
+  return list.slice().sort((a,b)=>{
+    const la=remainLeft(a,today),lb=remainLeft(b,today);
+    if(la!==lb)return la-lb;
+    return a.buy<b.buy?-1:1;
+  });
+}
+function validateInput(name,daysRaw,buyRaw){
+  const nm=(name||'').trim();
+  if(!nm)return '先写个名字，比如「鸡胸肉」';
+  if(nm.length>20)return '名字太长了（20 字以内）';
+  if(items.some(x=>x.name===nm))return '冰箱里已经有「'+nm+'」了';
+  const d=parseInt(daysRaw,10);
+  if(!d||d<1||d>365)return '保质天数填 1–365 之间的整数';
+  const b=parseLocal(buyRaw||todayStr());
+  if(!b)return '日期格式不对';
+  const future=dayDiff(buyRaw||todayStr(),todayStr());
+  if(future!==null&&future>0)return '买入日期不能是未来';
+  return null;
+}
+function buildCopyList(sorted,today){
+  const lines=['🧊 冰箱先吃清单 '+todayStr()];
+  sorted.forEach((it,i)=>{
+    const l=remainLeft(it,today);
+    lines.push((i+1)+'. '+it.name+'（'+it.cat+'）· '+remainLabel(l));
+  });
+  lines.push('—— 来自 FRESHBOX 冰箱临期雷达');
+  return lines.join('\n');
+}
+
+/* ───────────────────────── 存取 ───────────────────────── */
+function loadState(){
+  try{
+    const raw=localStorage.getItem(LS_KEY);
+    if(raw){
+      const o=JSON.parse(raw);
+      if(Array.isArray(o.items))items=o.items.filter(x=>x&&x.name&&parseLocal(x.buy));
+      eaten=o.eaten|0;tossed=o.tossed|0;
+    }
+  }catch(e){items=[]}
+}
+function saveState(){
+  try{localStorage.setItem(LS_KEY,JSON.stringify({items,eaten,tossed}))}catch(e){}
+}
+
+/* ───────────────────────── 渲染 ───────────────────────── */
+const $=s=>document.querySelector(s);
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+
+function renderChips(){
+  $('#chips').innerHTML=CATS.map((c,i)=>
+    '<button class="chip" data-i="'+i+'">'+c.emoji+' '+esc(c.k)+' <span style="opacity:.7">'+c.d+'天</span></button>'
+  ).join('');
+}
+function render(){
+  const today=todayStr();
+  const grid=$('#grid'),stats=$('#stats');
+  const sorted=sortByUrgency(items,today);
+  // 统计
+  let soon=0,bad=0;
+  items.forEach(it=>{const s=statusOf(it,today);if(s==='soon')soon++;if(s==='expired')bad++});
+  stats.innerHTML=
+    '<span class="stat good"><b>'+items.length+'</b>件在冰箱</span>'+
+    '<span class="stat hot"><b>'+soon+'</b>件今天/明天到期</span>'+
+    '<span class="stat'+(bad?' bad':'')+'"><b>'+bad+'</b>件已过期</span>'+
+    '<span class="stat">吃掉 <b>'+eaten+'</b> · 扔掉 <b>'+tossed+'</b></span>'+
+    '<span class="spacer"></span>';
+  // 网格
+  if(!items.length){
+    grid.innerHTML='<div class="empty" style="grid-column:1/-1">'+
+      '<div class="face">🧊</div><p>冰箱空空的。<br>在上面输入食材名，点类目胶囊一键放入；或者装一冰箱示例看看效果。</p>'+
+      '</div>';
+    return;
+  }
+  grid.innerHTML=sorted.map(it=>{
+    const l=remainLeft(it,today),r=freshRatio(it,today),st=statusOf(it,today);
+    const color=ratioColor(r);
+    const cls=st==='expired'?'expired':(st==='soon'?'soon':'');
+    const pct=Math.max(0,Math.min(100,Math.round(r*100)));
+    const openCls=openId===it.id?' open':'';
+    const big=st==='expired'
+      ?'<span style="color:var(--red)">'+remainLabel(l).replace('过期 ','').replace(' 天','')+'<small>天前过期</small></span>'
+      :'<span style="color:'+color+'">'+remainLabel(l).replace('剩 ','').replace(' 天','')+'<small>'+(st==='soon'?'':'天')+'</small></span>';
+    return '<div class="item '+cls+openCls+'" data-id="'+it.id+'" role="button" tabindex="0">'+
+      '<div class="top"><span class="nm">'+esc(it.name)+'</span><span class="cat">'+esc(it.cat)+'</span></div>'+
+      '<div class="big">'+big+'</div>'+
+      '<div class="bar"><i style="width:'+pct+'%;background:'+color+'"></i></div>'+
+      '<div class="meta">'+esc(it.buy)+' 放入 · 保 '+it.days+' 天</div>'+
+      '<div class="acts">'+
+        '<button class="btn eat" data-act="eat">😋 吃掉</button>'+
+        '<button class="btn more" data-act="more">+1天</button>'+
+        '<button class="btn toss" data-act="toss">🗑️</button>'+
+      '</div></div>';
+  }).join('');
+}
+function toast(msg){
+  const t=$('#toast');
+  t.textContent=msg;t.classList.add('show');
+  clearTimeout(toast._t);
+  toast._t=setTimeout(()=>t.classList.remove('show'),1900);
+}
+
+/* ───────────────────────── 交互 ───────────────────────── */
+let selCat=-1;
+function setDaysFromChip(i){
+  selCat=i;
+  $('#days').value=CATS[i].d;
+  document.querySelectorAll('#chips .chip').forEach((el,j)=>el.classList.toggle('on',j===i));
+}
+function addItem(){
+  const name=$('#name').value,days=$('#days').value,buy=$('#buy').value||todayStr();
+  const err=validateInput(name,days,buy);
+  if(err){toast('⚠️ '+err);return}
+  const cat=selCat>=0?CATS[selCat].k:'其他';
+  items.push({id:Date.now()+''+Math.floor(Math.random()*1e4),name:name.trim(),cat,buy,days:parseInt(days,10)});
+  saveState();
+  $('#name').value='';$('#name').focus();
+  render();
+  toast('🧊 「'+name.trim()+'」已放进冰箱');
+}
+function gridClick(e){
+  const card=e.target.closest('.item');
+  const act=e.target.closest('[data-act]');
+  if(card&&act){handleAct(card.dataset.id,act.dataset.act);return}
+  if(card){
+    openId=openId===card.dataset.id?null:card.dataset.id;
+    render();return;
+  }
+}
+function gridKey(e){
+  if(e.key==='Enter'||e.key===' '){
+    const card=e.target.closest('.item');
+    if(card){e.preventDefault();openId=openId===card.dataset.id?null:card.dataset.id;render()}
+  }
+}
+function handleAct(id,act){
+  const idx=items.findIndex(x=>x.id===id);
+  if(idx<0)return;
+  const it=items[idx];
+  if(act==='eat'){eaten++;items.splice(idx,1);toast('😋 「'+it.name+'」吃掉了，好样！')}
+  else if(act==='toss'){tossed++;items.splice(idx,1);toast('🗑️ 记一笔浪费：'+it.name)}
+  else if(act==='more'){
+    it.days+=1;toast('⏳ 「'+it.name+'」宽限 +1 天（自己心里有数就行）');
+  }
+  openId=null;saveState();render();
+}
+function copyList(){
+  if(!items.length){toast('冰箱是空的，先放点东西');return}
+  const txt=buildCopyList(sortByUrgency(items,todayStr()),todayStr());
+  const done=()=>toast('📋 先吃清单已复制，发给家里人吧');
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(txt).then(done,()=>fallbackCopy(txt,done));
+  }else fallbackCopy(txt,done);
+}
+function fallbackCopy(txt,done){
+  const ta=document.createElement('textarea');
+  ta.value=txt;ta.style.position='fixed';ta.style.opacity='0';
+  document.body.appendChild(ta);ta.select();
+  try{document.execCommand('copy');done()}catch(e){toast('复制失败，请手动选择文本')}
+  document.body.removeChild(ta);
+}
+function loadDemo(){
+  const t=todayStr();
+  const mk=(name,catIdx,offsetDays,days)=>{
+    const d=parseLocal(t);d.setDate(d.getDate()-offsetDays);
+    const buy=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+    return {id:Date.now()+''+Math.floor(Math.random()*1e4),name,cat:CATS[catIdx].k,buy,days};
+  };
+  items=[
+    mk('剩的红烧肉',0,2,3),mk('鸡胸肉',1,1,2),mk('鲜虾',2,1,1),
+    mk('牛奶',3,5,7),mk('鸡蛋',4,10,21),mk('菠菜',5,2,3),
+    mk('小番茄',6,1,5),mk('嫩豆腐',7,2,3),mk('剩米饭',0,1,3)
+  ];
+  saveState();render();toast('🥬 示例冰箱已装好，点点看每张卡片');
+}
+function clearAll(){
+  if(!items.length){toast('已经空了');return}
+  if(!confirm('清空全部 '+items.length+' 件？（吃掉/扔掉的统计也会归零）'))return;
+  items=[];eaten=0;tossed=0;openId=null;saveState();render();toast('冰箱清空了');
+}
+
+/* ───────────────────────── 自测 ───────────────────────── */
+function selftest(){
+  const A=[];
+  const eq=(a,b,msg)=>A.push([String(a)===String(b),msg]);
+  const T='2026-12-15';
+  eq(todayStr().length,10,'today 格式');
+  eq(dayDiff('2026-12-18',T),3,'dayDiff 正向');
+  eq(dayDiff('2026-12-14',T),-1,'dayDiff 负向');
+  eq(remainLeft({buy:'2026-12-15',days:3},T),3,'当天放入剩3');
+  eq(remainLeft({buy:'2026-12-13',days:1},T),-1,'过期1天');
+  eq(remainLabel(0),'今天到期','到期文案');
+  eq(statusOf({buy:'2026-12-13',days:1},T),'expired','过期态');
+  eq(statusOf({buy:'2026-12-14',days:1},T),'soon','临期态');
+  eq(ratioColor(1),'hsl(118,62%,46%)','满新鲜色');
+  eq(ratioColor(0),'hsl(0,62%,46%)','耗尽色');
+  const s=sortByUrgency([
+    {name:'a',buy:'2026-12-15',days:5},{name:'b',buy:'2026-12-10',days:2},{name:'c',buy:'2026-12-13',days:1}
+  ],T);
+  eq(s.map(x=>x.name).join(','),'b,c,a','先吃榜排序');
+  eq(parseLocal('2026-02-30'),null,'非法日期拒绝');
+  eq(validateInput('', '3', T)!==null,true,'空名拦截');
+  eq(validateInput('x','0',T)!==null,true,'非法天数拦截');
+  eq(buildCopyList([{name:'虾',cat:'海鲜',buy:'2026-12-14',days:1}],T).indexOf('1. 虾（海鲜）· 今天到期')>=0,true,'复制清单');
+  let bad=0;A.forEach(p=>{if(!p[0])bad++});
+  const el=$('#selftest');
+  el.textContent='#selftest '+ (A.length-bad) +'/'+A.length+' 断言通过'+(bad?' —— '+bad+' 条失败!':'');
+  el.className=bad?'bad':'ok';
+  return bad===0;
+}
+
+/* ───────────────────────── 启动 ───────────────────────── */
+function init(){
+  renderChips();
+  $('#buy').value=todayStr();
+  const dEl=$('#days');
+  dEl.addEventListener('focus',()=>{if(selCat<0)setDaysFromChip(0)});
+  $('#chips').addEventListener('click',e=>{
+    const c=e.target.closest('.chip');
+    if(c)setDaysFromChip(+c.dataset.i);
+  });
+  $('#addBtn').addEventListener('click',addItem);
+  $('#name').addEventListener('keydown',e=>{if(e.key==='Enter')addItem()});
+  $('#days').addEventListener('keydown',e=>{if(e.key==='Enter')addItem()});
+  $('#grid').addEventListener('click',gridClick);
+  $('#grid').addEventListener('keydown',gridKey);
+  $('#copyBtn').addEventListener('click',copyList);
+  $('#demoBtn').addEventListener('click',loadDemo);
+  $('#clearBtn').addEventListener('click',clearAll);
+  loadState();
+  render();
+  selftest();
+}
+init();
+</script>
+</body>
+</html>
