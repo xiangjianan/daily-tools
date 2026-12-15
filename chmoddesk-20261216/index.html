@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CHMODDESK · 权限九宫格</title>
+<meta name="description" content="点九宫格或粘贴 755 / rwxr-xr-x / ls -l 整行，八进制⇄符号串实时互译；文件与目录的 x 是两回事，特殊位、umask、报错诊断一页讲透。全程本地计算，零上传。">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔐</text></svg>">
+<style>
+:root{--bg:#0d1117;--fg:#e6edf3;--mut:#8b949e;--line:#21262d;--acc:#58a6ff;--ok:#3fb950;--warn:#d29922;--bad:#f85149;--card:#161b22}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans SC",sans-serif;padding:max(20px,env(safe-area-inset-top)) 14px 40px}
+main{max-width:780px;margin:0 auto}
+h1{font-size:21px;letter-spacing:.4px}
+h1 em{font-style:normal;color:var(--mut);font-weight:400;font-size:15px;margin-left:6px}
+.sub{color:var(--mut);font-size:13px;margin:6px 0 18px}
+section{margin-top:22px}
+h2{font-size:14px;color:var(--acc);letter-spacing:.5px;margin-bottom:10px}
+h2 small{color:var(--mut);font-weight:400;letter-spacing:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
+input[type=text],textarea{width:100%;background:#0a0d12;border:1px solid #30363d;border-radius:8px;color:var(--fg);
+font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;padding:10px 12px;outline:none}
+input[type=text]:focus{border-color:var(--acc)}
+#status{margin-top:8px;font-size:13px;min-height:20px}
+#status.ok{color:var(--ok)}#status.err{color:var(--bad)}
+.gridwrap{display:flex;gap:22px;flex-wrap:wrap;align-items:flex-start}
+.grid{display:grid;grid-template-columns:74px repeat(3,56px);gap:8px;align-items:center}
+.glabel{font-size:13px;color:var(--mut)}
+.cell{width:56px;height:44px;border:1px solid #30363d;border-radius:8px;background:#0a0d12;color:var(--mut);
+font:700 15px ui-monospace,Menlo,monospace;cursor:pointer;transition:all .12s;touch-action:manipulation}
+.cell.on{background:#1f3a5f;border-color:var(--acc);color:#cfe5ff;box-shadow:inset 0 0 0 1px var(--acc)}
+.spec{margin-top:14px;display:flex;gap:8px;flex-wrap:wrap}
+.spec .cell{width:auto;padding:0 14px;height:36px;font-size:13px}
+.spec .cell.on{background:#3a2a12;border-color:var(--warn);box-shadow:inset 0 0 0 1px var(--warn);color:#ffe9b3}
+.result{flex:1;min-width:250px}
+.octal{font:700 44px/1.15 ui-monospace,Menlo,monospace;color:var(--acc);letter-spacing:4px}
+.symbolic{font:600 20px ui-monospace,Menlo,monospace;margin-top:2px}
+.trip{margin-top:10px;font-size:13px;color:var(--mut)}
+.trip b{color:var(--fg);font-weight:600}
+.warnlist{margin-top:10px;display:flex;flex-direction:column;gap:6px}
+.warncell{font-size:13px;border-radius:8px;padding:7px 10px;border:1px solid}
+.warncell.bad{border-color:var(--bad);color:#ffc0c0;background:#2d1416}
+.warncell.warn{border-color:var(--warn);color:#ffe9b3;background:#2a2110}
+.semtab{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:4px}
+.semtab th,.semtab td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.semtab th{color:var(--acc);font-weight:600;background:#10151c}
+.semtab td{color:var(--fg)}
+.nowline{margin-top:10px;font-size:13.5px;color:var(--mut);background:#10151c;border:1px dashed #30363d;border-radius:8px;padding:9px 12px}
+.nowline b{color:var(--fg)}
+.specgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.specard{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;font-size:13px}
+.specard h3{font-size:13.5px;color:var(--warn);margin-bottom:5px}
+.specard h3 code{color:var(--fg);background:#0a0d12;border:1px solid #30363d;border-radius:5px;padding:1px 6px;margin-right:5px;font-size:12.5px}
+.specard p{color:var(--mut)}
+.specard.off{opacity:.42}
+.specard.trap{border-color:#7d3b12}
+.specard.trap p b{color:#ffb084}
+.chipline{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.chip{border:1px solid #30363d;background:#0a0d12;color:var(--fg);border-radius:999px;padding:5px 13px;font-size:13px;cursor:pointer}
+.chip:hover{border-color:var(--acc);color:#cfe5ff}
+.umaskrow{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.umres{font:700 22px ui-monospace,Menlo,monospace;color:var(--ok)}
+.umres small{font:400 12.5px/1 sans-serif;color:var(--mut);display:block;letter-spacing:0;margin-top:3px}
+.bits{font:13px ui-monospace,Menlo,monospace;color:var(--mut);margin-top:8px;white-space:pre-wrap}
+.diagcard{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;font-size:13.5px;margin-top:12px}
+.diagcard h3{font-size:14px;color:var(--bad);font-family:ui-monospace,Menlo,monospace;margin-bottom:8px;word-break:break-all}
+.diagcard ol{margin-left:18px;display:flex;flex-direction:column;gap:6px}
+.diagcard code{background:#0a0d12;border:1px solid #30363d;border-radius:5px;padding:1px 6px;font-size:12.5px;color:#cfe5ff}
+.btn{border:1px solid var(--acc);background:#12233a;color:#cfe5ff;border-radius:8px;padding:9px 16px;font-size:14px;cursor:pointer;touch-action:manipulation}
+.btn:hover{background:#1a3050}
+.btn.ghost{border-color:#30363d;background:#0a0d12;color:var(--fg)}
+#toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:#1f6feb;color:#fff;
+border-radius:8px;padding:9px 18px;font-size:13.5px;opacity:0;pointer-events:none;transition:opacity .25s;z-index:9}
+#toast.show{opacity:1}
+footer{margin-top:34px;color:var(--mut);font-size:12.5px;border-top:1px solid var(--line);padding-top:14px}
+footer a{color:var(--acc);text-decoration:none}
+@media(max-width:620px){.gridwrap{gap:14px}.grid{grid-template-columns:64px repeat(3,50px)}.cell{width:50px;height:42px}.octal{font-size:36px}}
+</style>
+</head>
+<body>
+<main>
+<h1>🔐 CHMODDESK <em>权限九宫格</em></h1>
+<p class="sub">点格子，或粘贴 <b>755</b> / <b>rwxr-xr-x</b> / <b>ls -l</b> 整行 / <b>chmod u+x</b> 命令，八进制⇄符号串实时互译；文件与目录的 x 是两回事，SUID / SGID / 粘滞位、umask、高频报错诊断一页讲透。全程本地计算，零上传。</p>
+
+<section>
+  <h2>① 粘贴识别 <small>八进制 / 符号串 / ls -l 整行 / chmod 命令都认</small></h2>
+  <input type="text" id="pasteIn" placeholder="例如：640、drwxr-x---、-rwsr-xr-x 1 root root 32K app.sh、chmod go-w log/" autocomplete="off" spellcheck="false">
+  <div id="status"></div>
+</section>
+
+<section>
+  <h2>② 九宫格点选 <small>行=谁，列=能干什么；再点一次取消</small></h2>
+  <div class="gridwrap">
+    <div>
+      <div class="grid" id="grid"></div>
+      <div class="spec" id="specRow"></div>
+    </div>
+    <div class="result">
+      <div class="octal" id="octalOut"></div>
+      <div class="symbolic" id="symOut"></div>
+      <div class="trip" id="tripOut"></div>
+      <div class="warnlist" id="warnOut"></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>③ 这串权限在两种东西上，意思是两回事</h2>
+  <div class="card">
+    <table class="semtab">
+      <tr><th>位</th><th>在文件上（cat 的对象）</th><th>在目录上（cd 的对象）</th></tr>
+      <tr><td><b>r</b> 读</td><td>能看内容（cat / less / grep）</td><td>能列出文件名（ls）</td></tr>
+      <tr><td><b>w</b> 写</td><td>能改内容（vim / &gt; 重定向）</td><td>能在里面创建、删除、改名</td></tr>
+      <tr><td><b>x</b> 执行</td><td>能运行（./script.sh、程序）</td><td>能进入（cd）并访问里面的条目</td></tr>
+    </table>
+    <div class="nowline" id="nowLine"></div>
+  </div>
+</section>
+
+<section>
+  <h2>④ 特殊位 <small>八进制最高那一位，日常最容易懵的三张卡</small></h2>
+  <div class="specgrid">
+    <div class="specard" id="cardSuid"><h3><code>u+s</code> SUID（4xxx）</h3><p>文件：执行的人临时以<b>属主</b>身份运行——<code>passwd</code> 改自己的密码靠它写 shadow。目录：无意义。陷阱：属主没有 x 时显示大写 <b>S</b>，位在但跑不起来。</p></div>
+    <div class="specard" id="cardSgid"><h3><code>g+s</code> SGID（2xxx）</h3><p>文件：以<b>属组</b>身份运行。目录（更常用）：里面新建的文件自动<b>继承目录的属组</b>——团队共享目录必配。陷阱：组没有 x 显示大写 <b>S</b>。</p></div>
+    <div class="specard" id="cardSticky"><h3><code>o+t</code> 粘滞位（1xxx）</h3><p>只对目录有意义：里面每个文件<b>只有属主（和 root）能删</b>，哪怕目录对所有人可写——<code>/tmp</code> 的 1777 就是这么来的。陷阱：其他人没有 x 显示大写 <b>T</b>。</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>⑤ umask 实验室 <small>为什么新文件是 666 起步而不是 777</small></h2>
+  <div class="card">
+    <div class="umaskrow">
+      <span style="color:var(--mut);font-size:13px">umask</span>
+      <input type="text" id="umaskIn" value="022" style="width:110px" autocomplete="off" spellcheck="false">
+      <span style="color:var(--mut);font-size:13px">→ 新建默认</span>
+      <div class="umres" id="umFile"></div>
+      <div class="umres" id="umDir"></div>
+    </div>
+    <div class="bits" id="umBits"></div>
+    <p style="margin-top:8px;font-size:12.5px;color:var(--mut)">内核给文件的起点是 666、目录是 777——执行位从不默认放开，恶意下载的脚本天然不可执行。umask 是「拿掉哪些位」，所以文件 666 &amp; ~022 = 644。它只影响新建，改已有文件请直接 chmod。</p>
+  </div>
+</section>
+
+<section>
+  <h2>⑥ 报错现场诊断 <small>点一个你正看到的报错</small></h2>
+  <div class="chipline" id="diagChips"></div>
+  <div id="diagOut"></div>
+</section>
+
+<section style="display:flex;gap:10px;flex-wrap:wrap">
+  <button class="btn" id="copyBtn">📋 一键复制当前权限卡</button>
+  <button class="btn ghost" id="demoBtn">🎬 载入示例（/tmp 的 1777）</button>
+  <button class="btn ghost" id="resetBtn">↺ 复位到 644</button>
+</section>
+
+<footer>
+  <p id="selftest"></p>
+  <p>权限语义依据 GNU coreutils chmod/umask 手册；所有解析、换算、诊断均在你的浏览器本地完成，任何输入都不会上传。<a href="../">← 返回目录</a></p>
+</footer>
+<div id="toast"></div>
+</main>
+
+<script>
+'use strict';
+/* ---------- 状态 ---------- */
+const CLASSES=['owner','group','other'];
+const CN={owner:'所有者',group:'属组',other:'其他人'};
+const BITS=['r','w','x'];
+let S={special:{suid:false,sgid:false,sticky:false},perms:{owner:[1,1,0],group:[1,0,0],other:[1,0,0]},fileType:'-'};
+/* state 起始 644 */
+
+/* ---------- 纯函数 ---------- */
+function p2octal(p){let v=0;v|=p.owner[0]?4:0;v|=p.owner[1]?2:0;v|=p.owner[2]?1:0;let h=v;v=p.group[0]?4:0;v|=p.group[1]?2:0;v|=p.group[2]?1:0;h=h*8+v;v=p.other[0]?4:0;v|=p.other[1]?2:0;v|=p.other[2]?1:0;h=h*8+v;return h;}
+function specialPrefix(){let v=0;if(S.special.suid)v+=4;if(S.special.sgid)v+=2;if(S.special.sticky)v+=1;return v;}
+function fullOctal(){const sp=specialPrefix();return (sp?String(sp):'')+p2octal(S.perms).toString(8);}
+function symTriple(t,specOn,stickyMode){let s=(t[0]?'r':'-')+(t[1]?'w':'-');const x=t[2];if(!specOn)s+=x?'x':'-';else if(stickyMode)s+=x?'t':'T';else s+=x?'s':'S';return s;}
+function p2symbolic(){let s=symTriple(S.perms.owner,S.special.suid,false)+symTriple(S.perms.group,S.special.sgid,false)+symTriple(S.perms.other,S.special.sticky,true);return s;}
+function octalStr2perms(str){ /* "755" or "4755" */
+  if(!/^[0-7]{3,4}$/.test(str))return null;
+  let body=str.length===4?str.slice(1):str;
+  const sp=str.length===4?parseInt(str[0],8):0;
+  const d=parseInt(body,8);
+  const mk=v=>[(v&4)?1:0,(v&2)?1:0,(v&1)?1:0];
+  return {perms:{owner:mk(d>>6&7),group:mk(d>>3&7),other:mk(d&7)},special:{suid:!!(sp&4),sgid:!!(sp&2),sticky:!!(sp&1)}};
+}
+const TYPE_CN={'-':'普通文件','d':'目录','l':'符号链接（显示的是目标权限）','c':'字符设备','b':'块设备','p':'命名管道','s':'套接字'};
+const SYMBOL_XY={'r':'r','w':'w','x':'x','s':'s','S':'S','t':'t','T':'T'};
+function symbolicStr2perms(s){
+  let t='-';let body=s;let off=0;
+  if(s.length===10){t=s[0];body=s.slice(1);off=1;}
+  else if(s.length!==9)return {error:'长度不对：符号串应该是 9 位（rwxrwxrwx），或 10 位（前面带 d/- 等 ls -l 文件类型）'};
+  if(!/^[-dbclsp]$/.test(t))return {error:'第 1 个字符不是合法的文件类型（我只认识 - d l c b p s）'};
+  if(!/^[r-][w-][xsS-][r-][w-][xsS-][r-][w-][xtT-]$/.test(body)){
+    /* 逐位白话报错 */
+    const legal=['r-','w-','xsS-','r-','w-','xsS-','r-','w-','xtT-'];
+    for(let i=0;i<9;i++){if(!legal[i].includes(body[i]))return {error:'第 '+(i+1+off)+' 个字符「'+body[i]+'」不对——那一段我只认识 '+legal[i].split('').join(' / ')+(i%3===2?'（还有 s/S/t/T 这些特殊位写法）':'')};}
+  }
+  const mk=i=>[body[i]==='r'?1:0,body[i+1]==='w'?1:0,['x','s','t'].includes(body[i+2])?1:0]; /* 大写 S/T = 特殊位在但 x 关 */
+  return {perms:{owner:mk(0),group:mk(3),other:mk(6)},special:{suid:['s','S'].includes(body[2]),sgid:['s','S'].includes(body[5]),sticky:['t','T'].includes(body[8])},fileType:t};
+}
+/* chmod 命令：chmod [-Rf] MODE PATH */
+function parseChmod(cmd){
+  const m=cmd.trim().match(/^chmod\s+(.*)$/i);
+  if(!m)return null;
+  let rest=m[1].replace(/^(-[a-zA-Z]+)\s+/,''); /* 丢弃 -R 等旗标 */
+  const parts=rest.split(/\s+/);
+  if(parts.length<1)return {error:'chmod 后面要有权限参数'};
+  const mode=parts[0],path=parts.length>1?parts.slice(1).join(' '):'(目标)';
+  if(/^[0-7]{3,4}$/.test(mode))return {kind:'chmodOct',octal:mode,path};
+  const segs=mode.split(',');
+  let cur=JSON.parse(JSON.stringify(S));
+  const steps=[];
+  for(const seg of segs){
+    const sm=seg.match(/^([ugoa]*)([+-=])([rwxXst]+)$/);
+    if(!sm)return {error:'看不懂「'+seg+'」——chmod 符号写法是 谁(+或-或=)哪些位，比如 u+x、go-w、a=rw、+t'};
+    const whoRaw=sm[1]===''?'a':sm[1],op=sm[2],permsTxt=sm[3];
+    let targets=[];
+    if(whoRaw.includes('a')){targets=['owner','group','other'];}
+    else{for(const c of whoRaw){const map={u:'owner',g:'group',o:'other'};if(!map[c])return {error:'「'+c+'」不是合法对象（u=所有者 g=属组 o=其他人 a=全部）'};targets.push(map[c]);}}
+    const anyExec=S.fileType==='d'||CLASSES.some(c=>S.perms[c][2]);
+    for(const t of targets){
+      const curT=cur.perms[t];
+      const want={r:permsTxt.includes('r'),w:permsTxt.includes('w'),
+        x:permsTxt.includes('x')||(permsTxt.includes('X')&&anyExec),
+        suid:permsTxt.includes('s')&&t==='owner',sgid:permsTxt.includes('s')&&t==='group',sticky:permsTxt.includes('t')};
+      if(op==='+'){if(want.r)curT[0]=1;if(want.w)curT[1]=1;if(want.x)curT[2]=1;}
+      else if(op==='-'){if(want.r)curT[0]=0;if(want.w)curT[1]=0;if(want.x)curT[2]=0;}
+      else{curT[0]=want.r?1:0;curT[1]=want.w?1:0;curT[2]=want.x?1:0;}
+      if(t==='owner'&&permsTxt.includes('s'))cur.special.suid=(op==='-')?false:op==='='?want.suid:true;
+      if(t==='group'&&permsTxt.includes('s'))cur.special.sgid=(op==='-')?false:op==='='?want.sgid:true;
+      if((t==='other')&&permsTxt.includes('t'))cur.special.sticky=(op==='-')?false:op==='='?want.sticky:true;
+    }
+    steps.push({whoRaw,op,permsTxt});
+  }
+  return {kind:'chmodSym',next:cur,steps,path,before:S};
+}
+function parseAny(text){
+  const t=text.trim();
+  if(!t)return {error:'输入是空的——贴一个 640、rwxr-x---、ls -l 整行或 chmod 命令都行'};
+  if(/^chmod\s/i.test(t)){
+    const r=parseChmod(t);
+    if(r)return r;
+  }
+  if(/^[0-7]{3,4}$/.test(t))return {kind:'octal',...octalStr2perms(t)};
+  const sym=symbolicStr2perms(t);
+  if(!sym.error)return {kind:'symbolic',...sym};
+  if(t.split(/\s+/).length>1){
+    const first=t.split(/\s+/)[0];
+    const s2=symbolicStr2perms(first);
+    if(!s2.error)return {kind:'lsline',...s2,fileType:s2.fileType||'-'};
+    return {error:'这行 ls 输出我只解析第一列权限段（'+first+'）：'+(s2.error||'')};
+  }
+  return {error:'没认出来——'+sym.error+'；或试试 640、drwxr-x---、chmod u+x file'};
+}
+/* ---------- umask ---------- */
+function umaskCalc(u){
+  const ui=parseInt(u,8);
+  if(!/^[0-7]{3}$/.test(u)||isNaN(ui))return null;
+  const f=0o666&~ui,d=0o777&~ui;
+  const o=v=>v.toString(8);
+  return {file:o(f),dir:o(d),bits:'666 & ~'+u+' = '+o(f)+'（文件）\n777 & ~'+u+' = '+o(d)+'（目录）'};
+}
+/* ---------- 诊断卡 ---------- */
+const DIAGS=[
+ {id:'denied',err:'bash: ./run.sh: Permission denied',steps:[
+  '先 <code>ls -l run.sh</code> 看有没有 x 位——最常见的死因就是 644，缺执行位：<code>chmod +x run.sh</code> 解决',
+  '有 x 还报错？查文件开头 shebang 是不是带了 Windows 换行（^M / CRLF）：<code>head -1 run.sh | cat -A</code>，有 ^M 就 <code>dos2unix run.sh</code>（或 vim 里 :set ff=unix）',
+  '还不行？查挂载点是不是 noexec：<code>mount | grep $(df . --output=target | tail -1)</code>，U 盘/网络盘常见，重新挂载加 exec 或把脚本挪走',
+  '最后确认你没在 sudo 里写反：<code>sudo ./run.sh</code> 报错和 <code>./run.sh</code> 报错可能是两个问题']},
+ {id:'rm',err:'rm: cannot remove \'shared.txt\': Permission denied',steps:[
+  '删除文件看的是<b>目录</b>的 w 位，不是文件自己的——<code>ls -ld .</code> 看当前目录谁可写',
+  '目录带粘滞位（drwxrwxrwt）时，你只能删<b>自己的</b>文件；别人的删不了是设计如此（参考 /tmp），找属主或用 sudo',
+  '目录属主不是你也没有组写权：<code>id</code> 看自己在哪些组，<code>stat -c \'%U:%G %a\' .</code> 看目录归谁',
+  '能读不能删 = 目录缺 w；自己是属主还删不了？多半目录给了别人 w 但 sticky 在拦你，或文件被 chattr +i 锁了：<code>lsattr</code> 查']},
+ {id:'cd',err:'cd 进得去但 ls 报 Permission denied（或反过来）',steps:[
+  '目录只有 x 没有 r：能 cd 进去、能访问已知的文件名，但 <code>ls</code> 列不出清单——r 管「看名单」，x 管「进门」',
+  '目录只有 r 没有 x：ls 能列出文件名，但打不开任何文件、cd 不进去，stat 全部 denied——经典 drw-r--r-- 陷阱',
+  '记住口诀：<b>x 是进门钥匙，r 是屋内名单</b>。给目录配权限基本都要带 x',
+  '修复示例：想让人进目录看清单但改不了 → 目录 755（或 750 限组）']},
+ {id:'group',err:'同一个组的同事写不了我的文件',steps:[
+  '<code>id 同事名</code> 和 <code>stat -c %G 文件</code> 对一下——很多时候根本不在同一个组，先 <code>usermod -aG 组名 用户名</code>（重登生效）',
+  '组位是 r-- 没有 w：<code>chmod g+w 文件</code>；目录要连 x 一起：<code>chmod g+rwx 目录</code>',
+  '新建文件属组不对劲：目录没有 SGID 时新文件继承的是你自己的主组——共享目录配 <code>chmod g+s 目录</code> 让新文件自动继承目录属组',
+  '还要防 umask 拆台：默认 umask 022 下组没有 w，临时放宽用 <code>umask 002</code> 或改会话配置']},
+];
+/* ---------- 渲染 ---------- */
+const $=id=>document.getElementById(id);
+function toast(msg){const t=$('toast');t.textContent=msg;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),1600);}
+function buildGrid(){
+  const g=$('grid');g.innerHTML='';
+  g.appendChild(Object.assign(document.createElement('div'),{className:'glabel',textContent:''}));
+  for(const b of BITS)g.appendChild(Object.assign(document.createElement('div'),{className:'glabel',textContent:b}));
+  CLASSES.forEach((cls,r)=>{
+    g.appendChild(Object.assign(document.createElement('div'),{className:'glabel',textContent:CN[cls]}));
+    BITS.forEach((b,c)=>{
+      const btn=document.createElement('button');btn.className='cell';btn.textContent=b;btn.id='c_'+r+'_'+c;
+      btn.setAttribute('aria-label',CN[cls]+'可'+({r:'读',w:'写',x:'执行'})[b]);
+      btn.onclick=()=>{S.perms[cls][c]=S.perms[cls][c]?0:1;render();};
+      g.appendChild(btn);
+    });
+  });
+  const sp=$('specRow');sp.innerHTML='';
+  [['suid',''],['sgid',''],['sticky','']].forEach(([k])=>{
+    const btn=document.createElement('button');btn.className='cell';btn.id='sp_'+k;
+    btn.textContent=k==='suid'?'u+s SUID':k==='sgid'?'g+s SGID':'o+t 粘滞';
+    btn.onclick=()=>{S.special[k]=!S.special[k];render();};sp.appendChild(btn);
+  });
+}
+function currentSemantics(){
+  const p=S.perms;
+  const f=[],d=[];
+  f.push(p.owner[0]?'属主可读':'属主不可读');f.push(p.owner[1]?'可改':'不可改');f.push(p.owner[2]?'可执行':'不可执行');
+  const join=a=>a.join('、');
+  let txt='按当前权限 '+fullOctal()+'（'+p2symbolic()+'）：';
+  const seg=(cls)=>{const t=p[cls];const name=CN[cls];
+    return '<b>'+name+'</b>：文件上'+(t[0]?'能看':'不能看')+(t[1]?'、能改':'、不能改')+(t[2]?'、能运行/进入':'、不能运行（目录则进不去）');
+  };
+  txt+=seg('owner')+'；'+seg('group')+'；'+seg('other')+'。';
+  if(!S.perms.other[2]&&S.perms.other[0])txt+='注意：其他人有 r 没 x 时，目录他们列得出名单却进不去。';
+  return txt;
+}
+function render(){
+  for(let r=0;r<3;r++)for(let c=0;c<3;c++)$('c_'+r+'_'+c).classList.toggle('on',!!S.perms[CLASSES[r]][c]);
+  $('sp_suid').classList.toggle('on',S.special.suid);
+  $('sp_sgid').classList.toggle('on',S.special.sgid);
+  $('sp_sticky').classList.toggle('on',S.special.sticky);
+  $('octalOut').textContent=fullOctal();
+  $('symOut').textContent=(S.fileType==='d'?'d':'-')+p2symbolic();
+  const t=S.perms;
+  $('tripOut').innerHTML='<b>所有者</b> '+symTriple(t.owner,S.special.suid)+'（'+sum(t.owner)+'）　<b>属组</b> '+symTriple(t.group,S.special.sgid)+'（'+sum(t.group)+'）　<b>其他人</b> '+symTriple(t.other,S.special.sticky)+'（'+sum(t.other)+'）';
+  /* 警告 */
+  const warns=[];
+  if(S.fileType==='d'&&!t.other[2]&&t.other[0])warns.push(['warn','大写 T 陷阱：粘滞位在但其他人没有 x——位没生效（chmod o+x 后才变成小写 t）']);
+  if(!S.fileType||S.fileType==='-'){
+    if(S.special.suid&&!t.owner[2])warns.push(['warn','大写 S：SUID 在但属主没有 x——执行不了，位形同虚设']);
+    if(S.special.sgid&&!t.group[2])warns.push(['warn','大写 S：SGID 在但属组没有 x']);
+  }
+  if(t.other[1])warns.push(['bad','全员可写（others 有 w）：任何本地用户都能改/删内容——90% 的情况这不是你想要的，最低给到 o-w']);
+  if(p2octal(t)===0o777&&S.fileType!=='d')warns.push(['bad','777：可读可写可执行全开，Web 目录经典事故源头，先想清楚再回车']);
+  if(S.fileType==='d'&&p2octal(t)===0o777&&!S.special.sticky)warns.push(['warn','全员可写的目录：加 o+t 粘滞位（像 /tmp 那样）能少踩很多删文件的坑']);
+  $('warnOut').innerHTML=warns.map(w=>'<div class="warncell '+w[0]+'">'+w[1]+'</div>').join('');
+  $('nowLine').innerHTML=currentSemantics();
+  $('cardSuid').classList.toggle('off',!S.special.suid);
+  $('cardSgid').classList.toggle('off',!S.special.sgid);
+  $('cardSticky').classList.toggle('off',!S.special.sticky);
+}
+function sum(t){return (t[0]?4:0)+(t[1]?2:0)+(t[2]?1:0);}
+/* ---------- umask UI ---------- */
+function renderUmask(){
+  const u=$('umaskIn').value.trim();
+  const r=umaskCalc(u);
+  if(!r){$('umFile').innerHTML='<span style="color:var(--bad);font-size:14px;font-weight:600">—</span><small>umask 要 3 位八进制，如 022 / 077</small>';
+    $('umDir').innerHTML='';$('umBits').textContent='';return;}
+  $('umFile').innerHTML=r.file+'<small>新文件</small>';
+  $('umDir').innerHTML=r.dir+'<small>新目录</small>';
+  $('umBits').textContent=r.bits;
+}
+/* ---------- 诊断 UI ---------- */
+let curDiag=null;
+function buildDiag(){
+  const box=$('diagChips');box.innerHTML='';
+  DIAGS.forEach((d,i)=>{
+    const b=document.createElement('button');b.className='chip';b.textContent=d.err.length>34?d.err.slice(0,32)+'…':d.err;
+    b.onclick=()=>{curDiag=i;renderDiag();};box.appendChild(b);
+  });
+}
+function renderDiag(){
+  if(curDiag==null){$('diagOut').innerHTML='';return;}
+  const d=DIAGS[curDiag];
+  $('diagOut').innerHTML='<div class="diagcard"><h3>💥 '+d.err+'</h3><ol>'+d.steps.map(s=>'<li>'+s+'</li>').join('')+'</ol></div>';
+}
+/* ---------- 复制卡 ---------- */
+function permCard(){
+  const lines=[
+   '🔐 权限卡 · '+fullOctal()+'（'+(S.fileType==='d'?'d':'-')+p2symbolic()+'）',
+   '所有者 '+CN.owner+' '+symTriple(S.perms.owner,S.special.suid)+' | 属组 '+symTriple(S.perms.group,S.special.sgid)+' | 其他 '+symTriple(S.perms.other,S.special.sticky),
+   '文件上：'+fileMeaning()+'',
+   '目录上：'+dirMeaning()+''
+  ];
+  if(S.special.suid)lines.push('SUID：执行者临时以属主身份运行');
+  if(S.special.sgid)lines.push('SGID：'+(S.fileType==='d'?'目录内新文件继承属组':'以属组身份运行'));
+  if(S.special.sticky)lines.push('粘滞位：目录内只有属主能删自己的文件（/tmp 模式）');
+  return lines.join('\n');
+}
+function fileMeaning(){const t=S.perms;const s=[];s.push(t.owner[0]?'属主能看':'属主不能看');s.push(t.owner[1]?'能改':'不能改');s.push(t.owner[2]?'能运行':'不能运行');return s.join('、')+'（按属主位）';}
+function dirMeaning(){const t=S.perms;const s=[];s.push(t.owner[0]?'能列文件名':'列不了');s.push(t.owner[1]?'能建/删/改名':'不能增删');s.push(t.owner[2]?'能 cd 进去':'进不去');return s.join('、')+'（按属主位）';}
+/* ---------- 事件 ---------- */
+function applyParsed(p,srcText){
+  if(p.error){$('status').className='err';$('status').textContent='⚠ '+p.error;return;}
+  if(p.kind==='chmodSym'){
+    S=p.next;
+    $('status').className='ok';$('status').textContent='✅ chmod 命令已演示：'+(srcText.match(/^chmod\s+\S+/i)||['chmod'])[0]+' … → '+fullOctal()+'（'+p2symbolic()+'）　目标：'+p.path;
+  }else if(p.kind==='chmodOct'){
+    const r=octalStr2perms(p.octal);S.perms=r.perms;S.special=r.special;
+    $('status').className='ok';$('status').textContent='✅ 识别为 chmod 八进制 → 设为 '+p.octal+'　目标：'+p.path;
+  }else{
+    S.perms=p.perms;S.special=p.special||S.special;
+    if(p.fileType)S.fileType=p.fileType;
+    let msg='✅ 识别为'+({octal:'八进制权限',symbolic:'符号串权限',lsline:'ls -l 权限段（'+TYPE_CN[p.fileType||'-']+'）'})[p.kind]+' → '+fullOctal();
+    $('status').className='ok';$('status').textContent=msg;
+  }
+  render();
+}
+$('pasteIn').addEventListener('input',e=>{
+  const t=e.target.value.trim();
+  if(!t){$('status').textContent='';$('status').className='';return;}
+  applyParsed(parseAny(t),t);
+});
+$('umaskIn').addEventListener('input',renderUmask);
+$('copyBtn').onclick=async()=>{
+  try{await navigator.clipboard.writeText(permCard());toast('✅ 权限卡已复制');}
+  catch(err){const ta=document.createElement('textarea');ta.value=permCard();document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();toast('✅ 权限卡已复制');}
+};
+$('demoBtn').onclick=()=>{$('pasteIn').value='drwxrwxrwt';S={special:{suid:false,sgid:false,sticky:true},perms:{owner:[1,1,1],group:[1,1,1],other:[1,1,1]},fileType:'d'};$('status').className='ok';$('status').textContent='✅ 示例：/tmp 的 1777——人人可写，但只能删自己的';render();};
+$('resetBtn').onclick=()=>{S={special:{suid:false,sgid:false,sticky:false},perms:{owner:[1,1,0],group:[1,0,0],other:[1,0,0]},fileType:'-'};$('pasteIn').value='';$('status').textContent='';render();};
+/* ---------- selftest ---------- */
+function selftest(){
+  const A=[];const eq=(name,a,b)=>A.push([name,JSON.stringify(a)===JSON.stringify(b)||String(a)===String(b),String(a)+' vs '+String(b)]);
+  const bak=JSON.parse(JSON.stringify(S));
+  eq('显示串: 644（八进制字符串非十进制）',fullOctal(),'644');
+  const p1=octalStr2perms('755');eq('755→owner=rwx',p1.perms.owner,[1,1,1]);eq('755→other=rx',p1.perms.other,[1,0,1]);
+  const s1=symbolicStr2perms('rwxr-x---');eq('rwxr-x---→750',p2octal(s1.perms),0o750);
+  const s2=symbolicStr2perms('-rw-r--r-- 1 alice staff 4096 Dec 16 a.txt'.split(' ')[0]);eq('ls行首列→644',p2octal(s2.perms),0o644);
+  const s3=symbolicStr2perms('drwxrwxrwt');eq('drwxrwxrwt→sticky',s3.special.sticky,true);eq('drwxrwxrwt→1777',specialOf(s3),1);
+  S.perms=s3.perms;S.special=s3.special;eq('往返符号串 rwxrwxrwt',p2symbolic(),'rwxrwxrwt');eq('往返八进制 1777',fullOctal(),'1777');
+  const s3b=symbolicStr2perms('drwxrwxrwT');eq('大写T→sticky在x关',s3b.special.sticky===true&&s3b.perms.other[2]===0,true);
+  S.perms=s3b.perms;S.special=s3b.special;eq('大写T往返显示',p2symbolic(),'rwxrwxrwT');
+  const s4=symbolicStr2perms('rwsr-xr-x');eq('rwsr-xr-x→SUID',s4.special.suid,true);
+  const s5=symbolicStr2perms('rwSr-xr-x');eq('大写S→SUID位在但x关',s5.special.suid===true&&s5.perms.owner[2]===0,true);
+  eq('umask022→文件644',umaskCalc('022').file,'644');eq('umask022→目录755',umaskCalc('022').dir,'755');
+  eq('umask077→文件600',umaskCalc('077').file,'600');eq('umask077→目录700',umaskCalc('077').dir,'700');
+  const bakMid=JSON.parse(JSON.stringify(bak));
+  S=JSON.parse(JSON.stringify(bakMid));S.perms={owner:[1,1,0],group:[1,0,0],other:[1,0,0]};S.special={suid:false,sgid:false,sticky:false};
+  const c1=parseChmod('chmod u+x run.sh');eq('chmod u+x：644→744',c1.kind==='chmodSym'&&p2octal(c1.next.perms),0o744);
+  S.perms={owner:[1,1,0],group:[1,1,0],other:[1,1,0]};S.special={suid:false,sgid:false,sticky:false};
+  const c2=parseChmod('chmod go-w log/');eq('chmod go-w：666→644',c2.kind==='chmodSym'&&p2octal(c2.next.perms),0o644);
+  const c3=parseChmod('chmod a=rw x');eq('chmod a=rw→666',c3.kind==='chmodSym'&&p2octal(c3.next.perms),0o666);
+  eq('非法 octal 9ab 报错',!!parseAny('9ab').error,true);
+  eq('非法符号报位置',/第 .+ 个字符/.test(parseAny('rwxrxxr-x').error||''),true);
+  eq('空输入报错',!!parseAny('').error,true);
+  eq('短输入 abc 不崩溃且报错',!!parseAny('abc').error,true);
+  eq('777 其他人可写',parseAny('777').perms.other[1],1);
+  const L='-rwsr-xr-x 1 root root 32K Jan 2 app.sh';const lp=parseAny(L);
+  eq('ls 整行识别 SUID 4755',lp.kind==='lsline'&&lp.special.suid===true&&p2octal(lp.perms)===0o755,true);
+  S=bak;render();
+  const pass=A.filter(a=>a[1]).length;
+  $('selftest').textContent='🧪 #selftest '+pass+'/'+A.length+' 条断言通过（'+(pass===A.length?'全部正常':'存在失败！')+'）';
+  if(pass!==A.length){console.error('selftest fail',A.filter(a=>!a[1]));window.__sfails=A.filter(a=>!a[1]).map(a=>a[0]+' | got: '+a[2]);}
+  return pass===A.length;
+}
+function specialOf(parsed){let v=0;if(parsed.special.suid)v+=4;if(parsed.special.sgid)v+=2;if(parsed.special.sticky)v+=1;return v;}
+/* ---------- init ---------- */
+buildGrid();buildDiag();render();renderUmask();selftest();
+console.log('CHMODDESK ready · issue #94 · all local');
+</script>
+</body>
+</html>
