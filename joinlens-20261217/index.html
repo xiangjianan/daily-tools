@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>JOINLENS · SQL JOIN 显微镜</title>
+<meta name="description" content="把你两张真实小表粘进来，亲眼看到每种 JOIN 下每行数据的去向——谁匹配、谁被丢弃、谁被 NULL 填充。纯本地，零上传。">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔬</text></svg>">
+<style>
+:root{--bg:#0d1117;--panel:#161b22;--panel2:#1c2129;--fg:#e6edf3;--mut:#8b949e;--line:#21262d;--acc:#58a6ff;--ok:#3fb950;--warn:#d29922;--bad:#f85149}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans SC",sans-serif;padding:max(20px,env(safe-area-inset-top)) 14px max(36px,env(safe-area-inset-bottom))}
+main{max-width:1080px;margin:0 auto}
+h1{font-size:21px;letter-spacing:.4px}
+h1 i{font-style:normal;color:var(--mut);font-size:14px;font-weight:400;margin-left:8px}
+.sub{color:var(--mut);font-size:13px;margin:4px 0 18px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px}
+.ptitle{font-size:12px;color:var(--mut);letter-spacing:1.5px;text-transform:uppercase;margin-bottom:10px;font-weight:600}
+/* join type pills */
+.types{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.pill{appearance:none;border:1px solid var(--line);background:var(--panel2);color:var(--fg);border-radius:999px;padding:7px 16px;font-size:14px;font-weight:600;cursor:pointer;min-height:38px}
+.pill small{color:var(--mut);font-weight:400;margin-left:5px;font-size:11.5px}
+.pill:hover{border-color:var(--acc)}
+.pill.on{background:#1f3a5f;border-color:var(--acc);color:#fff}
+.pill.on small{color:#9ecbff}
+.keyrow{display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:13.5px;color:var(--mut)}
+.keyrow select{background:var(--panel2);color:var(--fg);border:1px solid var(--line);border-radius:7px;padding:7px 10px;font-size:14px;min-height:38px}
+.keyrow b{color:var(--acc);font-weight:600}
+/* editors */
+.editors{display:flex;gap:14px;flex-wrap:wrap}
+.editor{flex:1;min-width:280px}
+.editor h3{font-size:14px;margin-bottom:6px}
+.editor h3 span{color:var(--mut);font-weight:400;font-size:12px;margin-left:6px}
+.editor textarea{width:100%;min-height:150px;background:var(--panel2);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:10px;font:13px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;resize:vertical}
+.editor textarea:focus{outline:none;border-color:var(--acc)}
+.hint{font-size:12.5px;color:var(--mut);margin-top:5px}
+.err{font-size:12.5px;color:var(--bad);margin-top:5px}
+/* ledger */
+.ledger{display:flex;flex-wrap:wrap;gap:8px}
+.lcell{flex:1;min-width:96px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 10px;cursor:pointer;text-align:center}
+.lcell:hover{border-color:var(--acc)}
+.lcell.on{border-color:var(--acc);background:#1f3a5f}
+.lcell .n{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+.lcell .t{font-size:11.5px;color:var(--mut)}
+.lcell.on .t{color:#9ecbff}
+.alarm{margin-top:10px;font-size:13px;padding:9px 12px;border-radius:8px;background:#2d2304;border:1px solid #6d5410;color:#e3b341}
+.alarm b{color:#f0c247}
+.calm{margin-top:10px;font-size:13px;color:var(--mut)}
+/* result table */
+.tblwrap{overflow-x:auto;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th{background:var(--panel2);color:var(--mut);font-weight:600;padding:7px 10px;text-align:left;white-space:nowrap;border-bottom:1px solid var(--line)}
+td{padding:6px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+tr:last-child td{border-bottom:none}
+tbody tr:hover{background:#1a2029}
+td.null{color:#484f58;font-style:italic}
+tr.st-match td:first-child{box-shadow:inset 3px 0 0 var(--ok)}
+tr.st-left td:first-child{box-shadow:inset 3px 0 0 var(--warn)}
+tr.st-right td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
+.badge{font-size:11px;padding:2px 8px;border-radius:999px;white-space:nowrap;font-weight:600}
+.b-match{background:#0f2e1b;color:var(--ok)}
+.b-left{background:#2d2304;color:#e3b341}
+.b-right{background:#12233f;color:#79b8ff}
+.cap{font-size:12px;color:var(--mut);margin-top:8px}
+/* sql */
+.sql{background:#010409;border:1px solid var(--line);border-radius:8px;padding:12px;font:13px/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-x:auto;white-space:pre;color:#a5d6ff;margin-bottom:10px}
+.sql b{color:#ff7b72;font-weight:600}
+.btnrow{display:flex;gap:10px;flex-wrap:wrap}
+.btn{appearance:none;background:var(--panel2);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 16px;font-size:13.5px;cursor:pointer;min-height:38px}
+.btn:hover{border-color:var(--acc);color:var(--acc)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--mut);margin-top:10px}
+.legend s{text-decoration:none;display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+footer{color:var(--mut);font-size:12.5px;margin-top:8px}
+footer a{color:var(--acc);text-decoration:none}
+/* toast */
+#toast{position:fixed;left:50%;bottom:max(24px,env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);background:#1f6feb;color:#fff;padding:9px 20px;border-radius:999px;font-size:13.5px;opacity:0;pointer-events:none;transition:all .25s;z-index:9}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+@media (max-width:720px){.editor{min-width:100%}.lcell{min-width:calc(33% - 6px)}}
+</style>
+</head>
+<body>
+<main>
+  <h1>🔬 JOINLENS <i>SQL JOIN 显微镜</i></h1>
+  <p class="sub">把两张真实小表粘进来，亲眼看到每种 JOIN 下每行数据的去向——谁匹配、谁被丢弃、谁被 NULL 填充，行数账本当场算清。纯本地，零上传。</p>
+
+  <section class="panel">
+    <div class="ptitle">① 选 JOIN 类型</div>
+    <div class="types" id="types"></div>
+    <div class="keyrow">
+      <span>匹配条件：</span><b>左表</b>的 <select id="keyA"></select>
+      <span style="opacity:.6">＝</span> <b>右表</b>的 <select id="keyB"></select>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="ptitle">② 两张小表（第一行是列名，逗号分隔，可直接改）</div>
+    <div class="parsers"></div>
+    <div class="editors">
+      <div class="editor">
+        <h3>📋 左表 a<span id="metaA"></span></h3>
+        <textarea id="ta" spellcheck="false"></textarea>
+        <div id="msgA"></div>
+      </div>
+      <div class="editor">
+        <h3>📋 右表 b<span id="metaB"></span></h3>
+        <textarea id="tb" spellcheck="false"></textarea>
+        <div id="msgB"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="ptitle">③ 行数账本——点格子可切换类型</div>
+    <div class="ledger" id="ledger"></div>
+    <div id="alarm"></div>
+  </section>
+
+  <section class="panel">
+    <div class="ptitle">④ 结果显微镜（逐行标注来源）</div>
+    <div id="result"></div>
+    <div class="legend">
+      <span><s style="background:var(--ok)"></s>匹配成功</span>
+      <span><s style="background:var(--warn)"></s>仅左表有（LEFT 时 NULL 填充，INNER 时丢弃）</span>
+      <span><s style="background:var(--acc)"></s>仅右表有（RIGHT/FULL 时 NULL 填充，INNER/LEFT 时丢弃）</span>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="ptitle">⑤ 对应的 SQL（可复制）</div>
+    <div class="sql" id="sql"></div>
+    <div class="btnrow">
+      <button class="btn" id="copySql">复制 SQL</button>
+      <button class="btn" id="copyCsv">复制结果 CSV</button>
+      <button class="btn" id="reset">还原示例</button>
+    </div>
+  </section>
+
+  <footer>JOINLENS · 每日创意小工具 #95 · 数据只在你的浏览器里计算，不经任何服务器 · <a href="../">← 返回目录</a></footer>
+</main>
+<div id="toast"></div>
+<script>
+'use strict';
+/* ---------- 常量与状态 ---------- */
+var TYPES = [
+  {k:'inner', name:'INNER', sub:'只留匹配'},
+  {k:'left',  name:'LEFT',  sub:'左全保留'},
+  {k:'right', name:'RIGHT', sub:'右全保留'},
+  {k:'full',  name:'FULL',  sub:'两边都留'},
+  {k:'cross', name:'CROSS', sub:'全部相乘'}
+];
+var state = { type:'inner', keyA:-1, keyB:-1 }; // -1 = 未选，触发智能猜测
+var MAXROWS = 500, MAXSHOW = 200;
+
+var SAMPLE_A = '用户ID,姓名,城市\n1,阿珍,杭州\n2,阿强,北京\n3,小美,广州\n4,老王,深圳';
+var SAMPLE_B = '订单ID,用户ID,金额\n101,1,89\n102,1,45\n103,2,199\n104,9,66';
+
+/* ---------- 工具 ---------- */
+function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function toast(msg){
+  var t = $('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast._h); toast._h = setTimeout(function(){ t.classList.remove('show'); }, 1600);
+}
+function copyText(text, okMsg){
+  function fallback(){
+    var ta = document.createElement('textarea');
+    ta.value = text; ta.style.position='fixed'; ta.style.opacity='0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); toast(okMsg); } catch(e){ toast('复制失败，请手动选择'); }
+    document.body.removeChild(ta);
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(function(){ toast(okMsg); }, fallback);
+  } else fallback();
+}
+
+/* ---------- 解析 CSV 小表 ---------- */
+function parseTable(text, label){
+  var lines = String(text || '').replace(/\r\n?/g, '\n').split('\n');
+  while (lines.length && lines[lines.length-1].trim() === '') lines.pop();
+  if (!lines.length || (lines.length === 1 && lines[0].trim() === ''))
+    return { ok:false, error:'（空）先贴点数据：第一行列名，逗号分隔，下面每行一条记录。' };
+  var header = lines[0].split(',').map(function(s){ return s.trim(); });
+  if (header.some(function(h){ return h === ''; }))
+    return { ok:false, error:'第 1 行（列名）里有空的列名——逗号之间要写字段名。' };
+  var rows = [];
+  for (var i = 1; i < lines.length; i++) {
+    if (lines[i].trim() === '') continue;
+    var cells = lines[i].split(',').map(function(s){ return s.trim(); });
+    if (cells.length !== header.length)
+      return { ok:false, error:'第 ' + (i+1) + ' 行有 ' + cells.length + ' 列，但表头是 ' + header.length + ' 列——逗号数量要和第一行一致。' };
+    rows.push(cells);
+    if (rows.length >= MAXROWS) break;
+  }
+  if (!rows.length)
+    return { ok:false, error:'只有列名没有数据行——下面至少要有一行记录。' };
+  return { ok:true, header:header, rows:rows, truncated: lines.length - 1 > rows.length };
+}
+
+/* ---------- JOIN 计算 ---------- */
+function keyOf(row, idx){ return idx < row.length ? row[idx] : ''; }
+
+function computeJoin(A, B, keyA, keyB, type){
+  var pairs = [], leftOnly = [], rightOnly = [];
+  if (type === 'cross') {
+    for (var i = 0; i < A.rows.length; i++)
+      for (var j = 0; j < B.rows.length; j++)
+        pairs.push({ a:A.rows[i], b:B.rows[j], status:'match' });
+    return { pairs:pairs, leftOnly:[], rightOnly:[] };
+  }
+  var idx = {}; // 右表键值 -> 行数组
+  for (var r = 0; r < B.rows.length; r++) {
+    var k = keyOf(B.rows[r], keyB);
+    (idx[k] = idx[k] || []).push(B.rows[r]);
+  }
+  for (var l = 0; l < A.rows.length; l++) {
+    var lv = keyOf(A.rows[l], keyA);
+    var matches = idx[lv] || [];
+    if (matches.length) {
+      for (var m = 0; m < matches.length; m++) pairs.push({ a:A.rows[l], b:matches[m], status:'match' });
+    } else {
+      leftOnly.push({ a:A.rows[l], b:null, status:'left' });
+    }
+  }
+  if (type === 'right' || type === 'full') {
+    var aKeys = {};
+    for (var l2 = 0; l2 < A.rows.length; l2++) aKeys[keyOf(A.rows[l2], keyA)] = true;
+    for (var rr = 0; rr < B.rows.length; rr++) {
+      var rv = keyOf(B.rows[rr], keyB);
+      if (!aKeys[rv]) rightOnly.push({ a:null, b:B.rows[rr], status:'right' }); // 左表没有这个键 → 右行无人匹配
+    }
+  }
+  var result;
+  if (type === 'inner') result = pairs;
+  else if (type === 'left') result = pairs.concat(leftOnly);
+  else if (type === 'right') result = pairs.concat(rightOnly);
+  else result = pairs.concat(leftOnly, rightOnly); // full
+  return { pairs:pairs, leftOnly:leftOnly, rightOnly:rightOnly, rows:result };
+}
+
+function typeCounts(A, B, keyA, keyB){
+  var inner = computeJoin(A, B, keyA, keyB, 'inner');
+  var aKeys = {};
+  for (var i = 0; i < A.rows.length; i++) aKeys[keyOf(A.rows[i], keyA)] = true;
+  var rightOnlyN = 0;
+  for (var j = 0; j < B.rows.length; j++)
+    if (!aKeys[keyOf(B.rows[j], keyB)]) rightOnlyN++;
+  return {
+    inner: inner.pairs.length,
+    left:  inner.pairs.length + inner.leftOnly.length,
+    right: inner.pairs.length + rightOnlyN,
+    full:  inner.pairs.length + inner.leftOnly.length + rightOnlyN,
+    cross: A.rows.length * B.rows.length
+  };
+}
+
+/* ---------- 重复键检测（行数爆炸警报） ---------- */
+function dupKeys(A, B, keyA, keyB){
+  function tally(rows, idx){
+    var t = {};
+    for (var i = 0; i < rows.length; i++) {
+      var k = keyOf(rows[i], idx);
+      t[k] = (t[k] || 0) + 1;
+    }
+    return t;
+  }
+  var ta = tally(A.rows, keyA), tb = tally(B.rows, keyB);
+  var out = [];
+  for (var k in ta) if (ta[k] > 1 && tb[k]) out.push({ key:k, ca:ta[k], cb:tb[k] });
+  for (var k2 in tb) if (tb[k2] > 1 && ta[k2] && !out.some(function(o){ return o.key === k2; }))
+    out.push({ key:k2, ca:ta[k2], cb:tb[k2] });
+  return out;
+}
+
+/* ---------- SQL 生成 ---------- */
+function sqlKeyword(type){
+  for (var i = 0; i < TYPES.length; i++) if (TYPES[i].k === type) return TYPES[i].name;
+  return 'INNER';
+}
+function buildSql(A, B, keyA, keyB, type){
+  var kw = sqlKeyword(type);
+  var sql = 'SELECT *\nFROM a\n';
+  if (type === 'cross') {
+    sql += 'CROSS JOIN b;';
+  } else {
+    var outer = (kw === 'LEFT' || kw === 'RIGHT' || kw === 'FULL') ? ' OUTER' : '';
+    sql += kw + outer + ' JOIN b\n  ON a.' + quoteId(A.header[keyA]) + ' = b.' + quoteId(B.header[keyB]) + ';';
+  }
+  return sql;
+}
+function quoteId(name){
+  return '"' + String(name).replace(/"/g, '""') + '"';
+}
+
+/* ---------- 渲染 ---------- */
+function renderTypes(){
+  var wrap = $('types'); wrap.innerHTML = '';
+  TYPES.forEach(function(t){
+    var b = document.createElement('button');
+    b.className = 'pill' + (state.type === t.k ? ' on' : '');
+    b.innerHTML = esc(t.name) + '<small>' + esc(t.sub) + '</small>';
+    b.onclick = function(){ state.type = t.k; renderAll(false); };
+    wrap.appendChild(b);
+  });
+}
+
+function renderKeys(A, B){
+  var pair = guessKeyPair(A.header, B.header, state.keyA, state.keyB);
+  fillSelect($('keyA'), A.header, pair[0]);
+  fillSelect($('keyB'), B.header, pair[1]);
+}
+function guessKeyPair(hA, hB, prefA, prefB){
+  var ia = (prefA >= 0 && prefA < hA.length) ? prefA : guessKey(hA);
+  var ib = -1;
+  if (prefB >= 0 && prefB < hB.length) ib = prefB;
+  else {
+    var target = hA[ia];                       // 键列通常与对方同名：用户ID = 用户ID
+    ib = hB.indexOf(target);
+    if (ib < 0) {
+      var tl = String(target).toLowerCase();
+      for (var j = 0; j < hB.length; j++)
+        if (String(hB[j]).toLowerCase() === tl) { ib = j; break; }
+    }
+    if (ib < 0) ib = guessKey(hB);
+  }
+  if (ib < 0) ib = 0;
+  return [ia, ib];
+}
+function fillSelect(sel, header, preferred){
+  sel.innerHTML = '';
+  header.forEach(function(h, i){
+    var o = document.createElement('option');
+    o.value = String(i); o.textContent = h;
+    sel.appendChild(o);
+  });
+  var pick = (preferred >= 0 && preferred < header.length) ? preferred : guessKey(header);
+  sel.value = String(pick);
+  state[sel.id] = pick;
+}
+function guessKey(header){
+  // 同名/近义键列猜测：id / ID / 编号 / No 结尾优先
+  for (var i = 0; i < header.length; i++)
+    if (/^(id|.*[_-]?id|.*编号|.*no\.?)$/i.test(header[i].trim())) return i;
+  return 0;
+}
+
+function showMsg(el, cls, text){ el.className = cls; el.textContent = text; }
+
+function renderLedger(A, B, keyA, keyB){
+  var counts = typeCounts(A, B, keyA, keyB);
+  var wrap = $('ledger'); wrap.innerHTML = '';
+  TYPES.forEach(function(t){
+    var c = document.createElement('div');
+    c.className = 'lcell' + (state.type === t.k ? ' on' : '');
+    c.innerHTML = '<div class="n">' + counts[t.k] + '</div><div class="t">' + esc(t.name) + ' 行</div>';
+    c.onclick = function(){ state.type = t.k; renderAll(false); };
+    wrap.appendChild(c);
+  });
+  var dups = dupKeys(A, B, keyA, keyB);
+  var al = $('alarm');
+  if (dups.length) {
+    var parts = dups.slice(0, 3).map(function(d){
+      return '键「' + esc(d.key) + '」左 ' + d.ca + ' × 右 ' + d.cb + ' = ' + (d.ca * d.cb) + ' 行';
+    });
+    al.innerHTML = '<div class="alarm">⚠️ <b>重复键警报</b>：' + parts.join('；') +
+      '。同一个键值有多个匹配时行数会相乘（笛卡尔放大）——结果行数比预期多是 SQL 第一悬案，先查这里。</div>';
+  } else {
+    al.innerHTML = '<div class="calm">✅ 两表键值都无重复，不会行数爆炸。</div>';
+  }
+  return counts;
+}
+
+function renderResult(A, B, keyA, keyB){
+  var box = $('result');
+  var colNames = mergedColumns(A, B);
+  var html = '<div class="tblwrap"><table><thead><tr><th>#</th><th>来源</th>';
+  colNames.forEach(function(cn){ html += '<th>' + esc(cn.label) + '</th>'; });
+  html += '</tr></thead><tbody>';
+  if (state.type === 'cross') {
+    var all = computeJoin(A, B, keyA, keyB, 'cross');
+    html += rowsHtml(all.pairs.slice(0, MAXSHOW), colNames, 'cross');
+    html += '</tbody></table></div><div class="cap">CROSS JOIN = ' + A.rows.length + ' × ' + B.rows.length + ' = ' + all.pairs.length + ' 行，每行左表都配遍所有右表。' +
+      (all.pairs.length > MAXSHOW ? '（表太长，仅显示前 ' + MAXSHOW + ' 行）' : '') + '</div>';
+    box.innerHTML = html; return;
+  }
+  var res = computeJoin(A, B, keyA, keyB, state.type);
+  var rows = res.rows;
+  html += rowsHtml(rows.slice(0, MAXSHOW), colNames, state.type);
+  html += '</tbody></table></div><div class="cap">';
+  var parts = [];
+  if (res.pairs.length) parts.push('匹配 ' + res.pairs.length);
+  if (res.leftOnly.length) parts.push('仅左 ' + res.leftOnly.length);
+  if (res.rightOnly.length) parts.push('仅右 ' + res.rightOnly.length);
+  html += '共 ' + rows.length + ' 行（' + (parts.join(' ＋ ') || '空') + '）';
+  if (!rows.length) html += ' —— INNER 一个键都没对上：检查两列的值是否真的一致（空格、全半角、类型都是惯犯）。';
+  if (rows.length > MAXSHOW) html += '（表太长，仅显示前 ' + MAXSHOW + ' 行）';
+  html += '</div>';
+  box.innerHTML = html;
+}
+function rowsHtml(rows, colNames, type){
+  var out = '';
+  for (var i = 0; i < rows.length; i++) {
+    var r = rows[i];
+    var badge = r.status === 'match' ? '<span class="badge b-match">匹配</span>'
+      : r.status === 'left' ? '<span class="badge b-left">仅左 → NULL 填充</span>'
+      : '<span class="badge b-right">仅右 → NULL 填充</span>';
+    out += '<tr class="st-' + (r.status === 'match' ? 'match' : r.status === 'left' ? 'left' : 'right') + '"><td>' + (i+1) + '</td><td>' + badge + '</td>';
+    colNames.forEach(function(cn){
+      var v = cn.side === 'a' ? (r.a ? r.a[cn.idx] : null) : (r.b ? r.b[cn.idx] : null);
+      out += v === null || v === undefined ? '<td class="null">NULL</td>' : '<td>' + esc(v) + '</td>';
+    });
+    out += '</tr>';
+  }
+  if (!rows.length) {
+    out += '<tr><td colspan="' + (colNames.length + 2) + '" class="null" style="text-align:center;padding:18px">（空结果——没有一行能留下来）</td></tr>';
+  }
+  return out;
+}
+function mergedColumns(A, B){
+  var seen = {}, cols = [];
+  A.header.forEach(function(h, i){
+    var dup = B.header.indexOf(h) >= 0;
+    cols.push({ side:'a', idx:i, label: dup ? 'a.' + h : h });
+    seen[h] = true;
+  });
+  B.header.forEach(function(h, i){
+    cols.push({ side:'b', idx:i, label: seen[h] ? 'b.' + h : h });
+  });
+  return cols;
+}
+
+function renderSql(A, B, keyA, keyB){
+  $('sql').innerHTML = highlightSql(buildSql(A, B, keyA, keyB, state.type));
+}
+function highlightSql(sql){
+  return esc(sql)
+    .replace(/^(SELECT|FROM|CROSS JOIN|LEFT OUTER JOIN|RIGHT OUTER JOIN|FULL OUTER JOIN|LEFT JOIN|RIGHT JOIN|FULL JOIN|INNER JOIN|ON)/gm, '<b>$1</b>');
+}
+
+/* ---------- 导出 ---------- */
+function csvOfResult(A, B, keyA, keyB, type){
+  type = type || state.type;
+  var colNames = mergedColumns(A, B);
+  var lines = [colNames.map(function(c){ return c.label; }).join(',')];
+  var rows = type === 'cross'
+    ? computeJoin(A, B, keyA, keyB, 'cross').pairs
+    : computeJoin(A, B, keyA, keyB, type).rows;
+  rows.forEach(function(r){
+    lines.push(colNames.map(function(cn){
+      var v = cn.side === 'a' ? (r.a ? r.a[cn.idx] : '') : (r.b ? r.b[cn.idx] : '');
+      return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+    }).join(','));
+  });
+  return lines.join('\n');
+}
+
+/* ---------- 总渲染 ---------- */
+function renderAll(reparseKeys){
+  var A = parseTable($('ta').value, '左表');
+  var B = parseTable($('tb').value, '右表');
+  $('metaA').textContent = A.ok ? '（' + A.rows.length + ' 行 × ' + A.header.length + ' 列）' : '';
+  $('metaB').textContent = B.ok ? '（' + B.rows.length + ' 行 × ' + B.header.length + ' 列）' : '';
+  if (!A.ok) showMsg($('msgA'), 'err', A.error); else showMsg($('msgA'), 'hint', '键列用「' + (A.header[state.keyA] || A.header[0]) + '」参与匹配');
+  if (!B.ok) showMsg($('msgB'), 'err', B.error); else showMsg($('msgB'), 'hint', '键列用「' + (B.header[state.keyB] || B.header[0]) + '」参与匹配');
+  if (!A.ok || !B.ok) {
+    $('ledger').innerHTML = '';
+    $('alarm').innerHTML = '<div class="calm">把两张表的数据补全后，这里会自动算出五种 JOIN 的行数账本。</div>';
+    $('result').innerHTML = '<div class="cap">等两表数据就绪，显微镜就开工。</div>';
+    $('sql').textContent = '-- 修好上面提示的数据问题，SQL 会在这里实时生成';
+    return;
+  }
+  if (reparseKeys) renderKeys(A, B);
+  state.keyA = parseInt($('keyA').value, 10) || 0;
+  state.keyB = parseInt($('keyB').value, 10) || 0;
+  renderLedger(A, B, state.keyA, state.keyB);
+  renderResult(A, B, state.keyA, state.keyB);
+  renderSql(A, B, state.keyA, state.keyB);
+}
+
+function checkOverflow(){
+  var w = document.documentElement.clientWidth || window.innerWidth;
+  var sw = document.documentElement.scrollWidth;
+  document.body.setAttribute('data-overflow', sw > w + 1 ? 'YES ' + sw + '>' + w : 'NO');
+}
+function renderAllSoft(){ renderAll(false); }
+
+/* ---------- 事件 ---------- */
+function bind(){
+  $('keyA').addEventListener('change', renderAllSoft);
+  $('keyB').addEventListener('change', renderAllSoft);
+  $('ta').addEventListener('input', function(){ renderAll(true); });
+  $('tb').addEventListener('input', function(){ renderAll(true); });
+  $('copySql').addEventListener('click', function(){
+    var A = parseTable($('ta').value), B = parseTable($('tb').value);
+    if (!A.ok || !B.ok) { toast('先把两表数据修好'); return; }
+    copyText(buildSql(A, B, state.keyA, state.keyB, state.type), 'SQL 已复制');
+  });
+  $('copyCsv').addEventListener('click', function(){
+    var A = parseTable($('ta').value), B = parseTable($('tb').value);
+    if (!A.ok || !B.ok) { toast('先把两表数据修好'); return; }
+    copyText(csvOfResult(A, B, state.keyA, state.keyB), '结果 CSV 已复制');
+  });
+  $('reset').addEventListener('click', function(){
+    $('ta').value = SAMPLE_A; $('tb').value = SAMPLE_B;
+    state.keyA = 0; state.keyB = 0;
+    renderAll(true); toast('已还原示例');
+  });
+}
+
+/* ---------- 自测 ---------- */
+function runSelfTest(){
+  var n = 0, pass = 0;
+  var fails = [];
+  function t(name, fn){ n++; try { fn(); pass++; } catch(e){ fails.push(name); console.error('FAIL: ' + name + ' — ' + e.message); } }
+  function eq(a, b, msg){ if (a !== b) throw new Error(msg + ' (got ' + a + ', want ' + b + ')'); }
+
+  t('parse sample ok', function(){
+    var A = parseTable(SAMPLE_A);
+    if (!A.ok) throw new Error(A.error);
+    eq(A.header.length, 3, 'header len'); eq(A.rows.length, 4, 'rows len');
+  });
+  t('parse empty error', function(){
+    var r = parseTable('  \n ');
+    if (r.ok) throw new Error('should fail');
+  });
+  t('parse ragged error cites line', function(){
+    var r = parseTable('a,b\n1\n2,3');
+    if (r.ok || r.error.indexOf('第 2 行') < 0) throw new Error('bad: ' + r.error);
+  });
+  t('parse empty header cell error', function(){
+    var r = parseTable('a,,c\n1,2,3');
+    if (r.ok) throw new Error('should fail');
+  });
+  t('join counts all types', function(){
+    var A = parseTable(SAMPLE_A), B = parseTable(SAMPLE_B);
+    var c = typeCounts(A, B, 0, 1);
+    eq(c.inner, 3, 'inner'); eq(c.left, 5, 'left'); eq(c.right, 4, 'right');
+    eq(c.full, 6, 'full'); eq(c.cross, 16, 'cross');
+  });
+  t('left-only rows are users 3 and 4', function(){
+    var A = parseTable(SAMPLE_A), B = parseTable(SAMPLE_B);
+    var r = computeJoin(A, B, 0, 1, 'left');
+    var lo = r.rows.filter(function(x){ return x.status === 'left'; });
+    eq(lo.length, 2, 'left-only count');
+    eq(lo[1].a[1], '老王', 'left-only name');
+    if (lo[0].b !== null || lo[1].b !== null) throw new Error('left-only should have null right side');
+  });
+  t('right-only row is order 104', function(){
+    var A = parseTable(SAMPLE_A), B = parseTable(SAMPLE_B);
+    var r = computeJoin(A, B, 0, 1, 'full');
+    var ro = r.rows.filter(function(x){ return x.status === 'right'; });
+    eq(ro.length, 1, 'right-only count');
+    eq(ro[0].b[0], '104', 'right-only id');
+  });
+  t('inner drops both unmatched', function(){
+    var A = parseTable(SAMPLE_A), B = parseTable(SAMPLE_B);
+    var r = computeJoin(A, B, 0, 1, 'inner');
+    eq(r.rows.length, 3, 'inner rows');
+    r.rows.forEach(function(x){ if (x.status !== 'match') throw new Error('inner should be all match'); });
+  });
+  t('dup key detected with math', function(){
+    var A = parseTable(SAMPLE_A), B = parseTable(SAMPLE_B);
+    var d = dupKeys(A, B, 0, 1);
+    eq(d.length, 1, 'dup count');
+    eq(d[0].key, '1', 'dup key'); eq(d[0].ca, 1, 'ca'); eq(d[0].cb, 2, 'cb');
+  });
+  t('sql has ON with quoted ids', function(){
+    var A = parseTable(SAMPLE_A), B = parseTable(SAMPLE_B);
+    var s = buildSql(A, B, 0, 1, 'inner');
+    if (s.indexOf('ON a."用户ID" = b."用户ID"') < 0) throw new Error(s);
+    if (s.indexOf('INNER JOIN b') < 0) throw new Error(s);
+  });
+  t('left sql says LEFT OUTER JOIN', function(){
+    var A = parseTable(SAMPLE_A), B = parseTable(SAMPLE_B);
+    var s = buildSql(A, B, 0, 1, 'left');
+    if (s.indexOf('LEFT OUTER JOIN b') < 0) throw new Error(s);
+  });
+  t('cross sql has no ON', function(){
+    var A = parseTable(SAMPLE_A), B = parseTable(SAMPLE_B);
+    var s = buildSql(A, B, 0, 1, 'cross');
+    if (s.indexOf('CROSS JOIN b;') < 0 || s.indexOf('ON') >= 0) throw new Error(s);
+  });
+  t('csv export header + null rows', function(){
+    var A = parseTable(SAMPLE_A), B = parseTable(SAMPLE_B);
+    var csv = csvOfResult(A, B, 0, 1, 'left');
+    var lines = csv.split('\n');
+    eq(lines.length, 6, 'csv lines (header+5)');
+    if (lines[0].indexOf('a.用户ID') < 0 || lines[0].indexOf('b.用户ID') < 0) throw new Error(lines[0]);
+    if (lines[0].indexOf('订单ID') < 0 || lines[0].indexOf('b.订单ID') >= 0) throw new Error('uncollided col should not be prefixed: ' + lines[0]);
+    if (lines[4].indexOf(',,,') < 0) throw new Error('NULL row should be empty cells: ' + lines[4]);
+  });
+  t('column collision prefixed', function(){
+    var A = parseTable('ID,X\n1,2'), B = parseTable('ID,Y\n1,3');
+    var cols = mergedColumns(A, B);
+    eq(cols[0].label, 'a.ID', 'col0'); eq(cols[2].label, 'b.ID', 'col2');
+  });
+  t('guessKeyPair pairs same-name columns', function(){
+    var A = parseTable(SAMPLE_A), B = parseTable(SAMPLE_B);
+    var p = guessKeyPair(A.header, B.header, -1, -1);
+    eq(p[0], 0, 'keyA guess'); eq(p[1], 1, 'keyB same-name guess');
+    var p2 = guessKeyPair(['id', 'x'], ['y', 'id'], -1, -1);
+    eq(p2[0], 0, 'keyA2'); eq(p2[1], 1, 'keyB2 same-name');
+    var p3 = guessKeyPair(['名称', '值'], ['名称2', '值2'], -1, -1);
+    eq(p3[0], 0, 'fallback A'); eq(p3[1], 0, 'fallback B');
+  });
+  console.log('#selftest ' + pass + '/' + n + ' passed');
+  return { ok: pass === n, pass: pass, n: n, fails: fails };
+}
+
+/* ---------- 启动 ---------- */
+if (typeof document !== 'undefined' && document.getElementById('ta')) {
+  var mHash = /#type=(inner|left|right|full|cross)/.exec(location.hash || '');
+  if (mHash) state.type = mHash[1]; // 可分享链接：#type=left 直接打开对应视角
+  $('ta').value = SAMPLE_A;
+  $('tb').value = SAMPLE_B;
+  renderTypes();
+  renderAll(true);
+  bind();
+  checkOverflow();
+  var st = runSelfTest();
+  document.body.setAttribute('data-selftest', (st.ok ? 'PASS ' : 'FAIL ') + st.pass + '/' + st.n + (st.fails.length ? ' | ' + st.fails.join('; ').slice(0, 200) : ''));
+  if (!st.ok) console.warn('#selftest 有失败项');
+}
+</script>
+</body>
+</html>
