@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DISHLINE · 开饭倒推器</title>
+<style>
+  :root{
+    --bg:#171310; --card:#211a14; --card2:#2a211a; --line:#3a2f26;
+    --tx:#f2e8dc; --tx2:#b8a896; --tx3:#8a7a68;
+    --stove:#ff9f43; --oven:#e0607a; --rice:#7bd383; --cold:#6bb7d8;
+    --now:#ff5252; --ok:#7bd383; --warn:#ffb35c;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{background:var(--bg);color:var(--tx);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;line-height:1.5;padding:16px}
+  .wrap{max-width:860px;margin:0 auto}
+  h1{font-size:1.5rem;letter-spacing:.06em}
+  h1 i{font-style:normal;color:var(--stove)}
+  .sub{color:var(--tx2);font-size:.86rem;margin:4px 0 14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+  .rowline{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  label{font-size:.8rem;color:var(--tx2)}
+  input,select{background:var(--card2);border:1px solid var(--line);color:var(--tx);border-radius:8px;padding:7px 9px;font-size:.95rem;font-family:inherit}
+  input:focus,select:focus{outline:none;border-color:var(--stove)}
+  input[type=time]{color-scheme:dark}
+  input.short{width:74px}
+  .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .chip{background:var(--card2);border:1px solid var(--line);color:var(--tx2);border-radius:999px;padding:5px 12px;font-size:.8rem;cursor:pointer;user-select:none}
+  .chip:hover{color:var(--tx);border-color:var(--stove)}
+  .chip b{color:var(--tx);font-weight:600}
+  .addform{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  .addform input[name=dur]{width:88px}
+  .btn{background:var(--stove);color:#241703;border:none;border-radius:8px;padding:8px 16px;font-size:.9rem;font-weight:700;cursor:pointer;font-family:inherit}
+  .btn:hover{filter:brightness(1.1)}
+  .btn.ghost{background:transparent;border:1px solid var(--line);color:var(--tx2);font-weight:400}
+  .btn.ghost:hover{color:var(--tx);border-color:var(--tx3)}
+  .err{color:var(--warn);font-size:.82rem;margin-top:8px;min-height:1em}
+  .dishlist{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+  .dish{display:flex;align-items:center;gap:10px;background:var(--card2);border-radius:8px;padding:7px 10px;font-size:.88rem}
+  .dish .dot{width:10px;height:10px;border-radius:3px;flex:none}
+  .dish .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .dish .meta{color:var(--tx3);font-size:.78rem;flex:none}
+  .dish .del{color:var(--tx3);cursor:pointer;padding:0 4px;border:none;background:none;font-size:1rem;line-height:1;font-family:inherit}
+  .dish .del:hover{color:var(--now)}
+  .tlwrap{overflow-x:auto;border-radius:8px}
+  .tl{min-width:560px;position:relative}
+  .tlrow{display:flex;align-items:center;height:34px;position:relative}
+  .tlrow .lane{flex:none;width:74px;font-size:.72rem;color:var(--tx3);text-align:right;padding-right:8px;white-space:nowrap}
+  .tlrow .track{flex:1;position:relative;height:100%}
+  .bar{position:absolute;top:7px;height:20px;border-radius:5px;font-size:.68rem;line-height:20px;padding:0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#241703;font-weight:700;cursor:default}
+  .bar.late{opacity:.92}
+  .gridline{position:absolute;top:0;bottom:0;width:1px;background:var(--line)}
+  .ticklab{position:absolute;top:calc(100% + 2px);transform:translateX(-50%);font-size:.66rem;color:var(--tx3);white-space:nowrap}
+  .nowline{position:absolute;top:0;bottom:14px;width:2px;background:var(--now);z-index:2}
+  .nowline::after{content:"现在";position:absolute;top:-16px;left:50%;transform:translateX(-50%);font-size:.66rem;color:var(--now);white-space:nowrap;font-weight:700}
+  .axisline{position:absolute;left:74px;right:0;height:1px;background:var(--line)}
+  .tlfoot{height:20px;position:relative}
+  .hint{color:var(--tx2);font-size:.85rem}
+  .hint b{color:var(--tx)}
+  .nowlist{margin-top:10px;display:flex;flex-direction:column;gap:6px}
+  .nowitem{display:flex;gap:10px;align-items:baseline;font-size:.9rem;padding:6px 10px;border-radius:8px;background:var(--card2)}
+  .nowitem .clk{font-variant-numeric:tabular-nums;color:var(--stove);font-weight:700;flex:none;min-width:46px}
+  .nowitem.due{background:rgba(255,82,82,.12);border-left:3px solid var(--now)}
+  .nowitem.due .clk{color:var(--now)}
+  .nowitem.wait{opacity:.75}
+  .status{font-size:.78rem;color:var(--tx3)}
+  .status.hot{color:var(--now);font-weight:700}
+  .foot{color:var(--tx3);font-size:.75rem;margin-top:4px;text-align:center}
+  @media (max-width:480px){
+    body{padding:10px}
+    .tlrow .lane{width:58px;font-size:.66rem}
+    h1{font-size:1.25rem}
+    .addform input[name=name]{flex:1;min-width:120px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>DISHLINE <i>·</i> 开饭倒推器</h1>
+  <div class="sub">定好开饭时刻，反推每道菜几点下锅。灶眼、烤箱、电饭煲分开排队，冲突自动排到更早——从此不再「一个锅手忙脚乱」。全部计算在本地完成，零上传。</div>
+
+  <div class="card">
+    <div class="rowline">
+      <label>开饭时间 <input type="time" id="dinner" value="19:00"></label>
+      <label>灶眼数
+        <select id="stoves"><option>1</option><option selected>2</option><option>3</option><option>4</option></select>
+      </label>
+      <button class="btn ghost" id="addDemo">填一套家常菜示例</button>
+      <button class="btn ghost" id="clearAll">清空</button>
+    </div>
+    <div class="chips" id="chips"></div>
+    <form class="addform" id="addForm" autocomplete="off">
+      <input name="name" placeholder="菜名，如 可乐鸡翅" maxlength="20">
+      <input name="dur" class="short" inputmode="numeric" placeholder="分钟">
+      <select name="machine">
+        <option value="stove">灶眼</option>
+        <option value="oven">烤箱</option>
+        <option value="rice">电饭煲</option>
+        <option value="cold">免火</option>
+      </select>
+      <button class="btn" type="submit">加一道</button>
+    </form>
+    <div class="err" id="err"></div>
+    <div class="dishlist" id="dishlist"></div>
+  </div>
+
+  <div class="card" id="tlcard">
+    <div class="tlwrap"><div class="tl" id="tl"></div></div>
+    <div class="hint" id="hint" style="margin-top:10px"></div>
+    <div class="nowlist" id="nowlist"></div>
+    <div style="margin-top:12px"><button class="btn ghost" id="copyBtn">复制开工清单</button></div>
+  </div>
+
+  <div class="foot">DISHLINE · 倒推不催命，开饭不抓瞎 · 纯本地计算，数据不出浏览器</div>
+</div>
+<script>
+"use strict";
+/* ---------- 状态 ---------- */
+var dishes = []; // {id, name, dur, machine}
+var uid = 1;
+var MACHINE = {
+  stove: {label:"灶眼", color:"var(--stove)", lanes: function(){ return state.stoves; }},
+  oven:  {label:"烤箱",   color:"var(--oven)",  lanes: function(){ return 1; }},
+  rice:  {label:"电饭煲", color:"var(--rice)",  lanes: function(){ return 1; }},
+  cold:  {label:"免火",   color:"var(--cold)",  lanes: function(){ return Infinity; }}
+};
+var state = { stoves: 2, dinnerMin: 19*60 };
+
+var PRESETS = [
+  {name:"米饭（电饭煲）", dur:45, machine:"rice"},
+  {name:"红烧肉",        dur:90, machine:"stove"},
+  {name:"清炒时蔬",      dur:5,  machine:"stove"},
+  {name:"烤鸡翅",        dur:35, machine:"oven"},
+  {name:"凉拌黄瓜",      dur:10, machine:"cold"},
+  {name:"番茄蛋汤",      dur:10, machine:"stove"}
+];
+
+/* ---------- 调度核心（最长优先，按资源池向后排道） ---------- */
+/* 返回 [{dish, lane, startMin}]，startMin 为「开饭前多少分钟开工」的绝对分钟数（负数=早于开饭） */
+function schedule(list, stoves){
+  var lanes = {}; // machine -> [ {free: 开饭减 X 分钟，即可接新菜的结束时刻} ]
+  lanes.stove = []; for (var i=0;i<stoves;i++) lanes.stove.push({free:0});
+  lanes.oven = [{free:0}]; lanes.rice = [{free:0}]; lanes.cold = [];
+  var out = [];
+  var sorted = list.slice().sort(function(a,b){ return b.dur - a.dur; });
+  sorted.forEach(function(d){
+    var pool = lanes[d.machine];
+    if (d.machine === "cold"){
+      out.push({dish:d, lane:0, startMin: -d.dur});
+      return;
+    }
+    // 选当前 free 最晚（max）的道次 → 菜在其之前结束
+    var best = 0;
+    for (var i=1;i<pool.length;i++) if (pool[i].free > pool[best].free) best = i;
+    var end = pool[best].free;
+    var start = end - d.dur;
+    pool[best].free = start;
+    out.push({dish:d, lane:best, startMin:start});
+  });
+  return out;
+}
+
+/* ---------- 工具 ---------- */
+function pad(n){ return (n<10?"0":"")+n; }
+function fmtClock(min){ // 绝对分钟（可为负/跨天）→ HH:MM
+  var m = ((min % 1440) + 1440) % 1440;
+  return pad(Math.floor(m/60)) + ":" + pad(m%60);
+}
+function nowMin(){
+  var d = new Date();
+  return d.getHours()*60 + d.getMinutes();
+}
+function esc(s){
+  return String(s).replace(/[&<>"']/g, function(c){
+    return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
+  });
+}
+
+/* ---------- 渲染 ---------- */
+function renderDishList(){
+  var box = document.getElementById("dishlist");
+  box.innerHTML = dishes.map(function(d){
+    var m = MACHINE[d.machine];
+    return '<div class="dish"><span class="dot" style="background:'+m.color+'"></span>'+
+      '<span class="nm">'+esc(d.name)+'</span>'+
+      '<span class="meta">'+d.dur+' 分钟 · '+m.label+'</span>'+
+      '<button class="del" data-del="'+d.id+'" title="移除">✕</button></div>';
+  }).join("");
+}
+
+function renderTimeline(plan){
+  var tl = document.getElementById("tl");
+  var hint = document.getElementById("hint");
+  var nowlist = document.getElementById("nowlist");
+  var dinnerBase = state.dinnerMin; // 绝对分钟
+  if (!dishes.length){
+    tl.innerHTML = "";
+    hint.innerHTML = "先加一道菜，或点「填一套家常菜示例」看看它怎么排。";
+    nowlist.innerHTML = "";
+    return;
+  }
+  var minStart = 0;
+  plan.forEach(function(p){ if (p.startMin < minStart) minStart = p.startMin; });
+  var span = -minStart; // 总时长（分钟）
+  if (span < 10) span = 10;
+  // 轴：留 5 分钟右边距视觉余量
+  var total = span + 5;
+  function pctOf(rel){ return ((rel - minStart) / total) * 100; }
+
+  // 按资源池分行：灶眼 N 行、烤箱 1 行、电饭煲 1 行、免火合并 1 行
+  var rows = [];
+  for (var i=0;i<state.stoves;i++) rows.push({machine:"stove", lane:i, label:"灶眼 "+(i+1)});
+  rows.push({machine:"oven", lane:0, label:"烤箱"});
+  rows.push({machine:"rice", lane:0, label:"电饭煲"});
+  var coldRows = plan.filter(function(p){ return p.dish.machine==="cold"; });
+  if (coldRows.length) rows.push({machine:"cold", lane:0, label:"免火（并行）"});
+
+  var html = "";
+  var tickEvery = span > 150 ? 30 : 15;
+  var gridTicks = [];
+  // 刻度线按绝对钟点整 15/30 分对齐
+  var first = Math.ceil((dinnerBase+minStart)/tickEvery)*tickEvery;
+  for (var t=first; t<=dinnerBase; t+=tickEvery) gridTicks.push(t);
+  var grid = gridTicks.map(function(t){
+    var rel = t - dinnerBase;
+    return '<div class="gridline" style="left:'+(pctOf(rel)/100).toFixed(4)+'"></div>';
+  }).join("");
+
+  var barHtml = rows.map(function(r){
+    var items = plan.filter(function(p){
+      return p.dish.machine===r.machine && (r.machine==="cold" || p.lane===r.lane);
+    });
+    if (r.machine==="cold" && !items.length) return "";
+    var bars = items.map(function(p){
+      var m = MACHINE[p.dish.machine];
+      var left = pctOf(p.startMin);
+      var w = (p.dish.dur/total)*100;
+      var lab = p.dish.name+" "+fmtClock(dinnerBase+p.startMin);
+      return '<div class="bar" style="left:'+left.toFixed(3)+'%;width:'+w.toFixed(3)+'%;background:'+m.color+'" title="'+esc(p.dish.name)+' '+p.dish.dur+' 分钟">'+esc(lab)+'</div>';
+    }).join("");
+    return '<div class="tlrow"><span class="lane">'+r.label+'</span><span class="track">'+grid+bars+'</span></div>';
+  }).join("");
+
+  var axis = '<div class="tlrow"><span class="lane"></span><span class="track">'+
+    gridTicks.map(function(t){
+      var rel = t - dinnerBase;
+      return '<span class="ticklab" style="left:'+(pctOf(rel)).toFixed(3)+'%">'+fmtClock(t)+'</span>';
+    }).join("")+'</span></div>';
+
+  // 「现在」线
+  var nowRel = nowMin() - dinnerBase;
+  var nowHtml = "";
+  if (nowRel >= minStart && nowRel <= 0){
+    nowHtml = '<div class="nowline" style="left:calc(74px + (100% - 74px) * '+(pctOf(nowRel)/100).toFixed(4)+')"></div>';
+  }
+
+  tl.innerHTML = barHtml + '<div style="position:relative">'+axis+'</div>' +
+    '<div class="tlfoot" style="position:relative">'+nowHtml+'</div>';
+
+  // 提示语
+  var nm = nowMin();
+  var h = "";
+  if (nm > dinnerBase){
+    h = "开饭时刻 <b>"+fmtClock(dinnerBase)+"</b> 已过。想安排下一顿？把开饭时间改到稍后即可。";
+  } else if (nm < dinnerBase+minStart){
+    h = "距离最早的开工时刻 <b>"+fmtClock(dinnerBase+minStart)+"</b> 还有 <b>"+(dinnerBase+minStart-nm)+"</b> 分钟，先歇会儿。";
+  } else {
+    h = "已经开工了！盯住<b style='color:var(--now)'>红线</b>：哪道菜的开始时刻越过了红线，现在就去做它。";
+  }
+  hint.innerHTML = h;
+
+  // 开工清单（按开工时刻升序）
+  var sorted = plan.slice().sort(function(a,b){ return a.startMin - b.startMin; });
+  var items = sorted.map(function(p){
+    var abs = dinnerBase + p.startMin;
+    var st, cls;
+    if (nm > dinnerBase){ st = '<span class="status">已过时</span>'; cls = "wait"; }
+    else if (nm >= abs){ st = '<span class="status hot">现在就做 →</span>'; }
+    else {
+      var wait = abs - nm;
+      st = '<span class="status">'+(wait>=60 ? Math.floor(wait/60)+" 小时 "+(wait%60)+" 分" : wait+" 分")+'后开工</span>';
+    }
+    if (cls === undefined) cls = (nm >= abs && nm <= dinnerBase) ? "due" : "";
+    return '<div class="nowitem '+cls+'"><span class="clk">'+fmtClock(abs)+'</span><span>'+esc(p.dish.name)+
+      ' <span class="status">· '+MACHINE[p.dish.machine].label+' · '+p.dish.dur+' 分钟</span></span>'+st+'</div>';
+  });
+  nowlist.innerHTML = items.join("");
+}
+
+/* ---------- 自检（#selftest） ---------- */
+function selftest(){
+  var r = [], ok = 0;
+  function T(name, cond){ r.push((cond?"PASS":"FAIL")+" "+name); if(cond) ok++; }
+  var mk = function(n,d,m){ return {id:0, name:n, dur:d, machine:m}; };
+  // 场景A：2 灶眼，米饭45电饭煲 + 红烧肉90灶 + 时蔬5灶 + 凉拌10免火
+  var p = schedule([mk("饭",45,"rice"),mk("肉",90,"stove"),mk("菜",5,"stove"),mk("凉",10,"cold")], 2);
+  var by = {}; p.forEach(function(x){ by[x.dish.name]=x; });
+  T("A1 免火恒为开饭前自身时长", by["凉"].startMin === -10);
+  T("A2 最长灶菜占1道收尾于开饭", by["肉"].startMin === -90 && by["肉"].lane===0);
+  T("A3 时蔬排到另一灶眼收尾", by["菜"].startMin === -5 && by["菜"].lane===1);
+  T("A4 电饭煲独立不受灶影响", by["饭"].startMin === -45);
+  T("A5 最长优先排序生效", p[0].dish.name==="肉");
+  // 场景B：1 灶眼三道菜 → 串行接力
+  var p2 = schedule([mk("a",30,"stove"),mk("b",20,"stove"),mk("c",10,"stove")], 1);
+  var min2 = 0; p2.forEach(function(x){ if(x.startMin<min2) min2=x.startMin; });
+  T("B1 单灶三菜总时长=60", min2 === -60);
+  var ends = p2.map(function(x){ return x.startMin + x.dish.dur; }).sort(function(a,b){return a-b;});
+  T("B2 每道菜结束衔接无重叠", ends[0]===-50 && ends[1]===-30 && ends[2]===0);
+  // 场景C：4 灶眼互不挤
+  var p3 = schedule([mk("a",40,"stove"),mk("b",30,"stove")], 4);
+  T("C1 灶眼充足各占一道", p3[0].lane !== p3[1].lane);
+  // 场景D：空列表
+  T("D1 空列表调度不炸", schedule([], 2).length === 0);
+  var box = document.getElementById("selftest");
+  if (box){ box.textContent = "selftest "+ok+"/"+r.length; box.style.display="none"; }
+  console.log(r.join("\n"));
+  return ok+"/"+r.length;
+}
+
+/* ---------- 事件 ---------- */
+function refresh(){
+  renderDishList();
+  renderTimeline(schedule(dishes, state.stoves));
+}
+function showError(msg){
+  var e = document.getElementById("err");
+  e.textContent = msg || "";
+}
+document.getElementById("addForm").addEventListener("submit", function(ev){
+  ev.preventDefault();
+  var f = ev.target;
+  var name = f.name.value.trim();
+  var dur = parseInt(f.dur.value, 10);
+  if (!name){ showError("给这道菜起个名字吧"); return; }
+  if (!dur || isNaN(dur) || dur <= 0){ showError("时长要是正整数分钟，比如 25"); return; }
+  if (dur > 600){ showError("超过 10 小时的菜……先确认一下是不是多打了个 0"); return; }
+  if (dishes.length >= 24){ showError("菜太多啦，一桌 24 道封顶，留点肚子"); return; }
+  dishes.push({id:uid++, name:name, dur:dur, machine:f.machine.value});
+  f.name.value = ""; f.dur.value = ""; f.name.focus();
+  showError(""); refresh();
+});
+document.getElementById("dishlist").addEventListener("click", function(ev){
+  var t = ev.target.closest("[data-del]");
+  if (!t) return;
+  dishes = dishes.filter(function(d){ return d.id !== +t.getAttribute("data-del"); });
+  refresh();
+});
+var chipsBox = document.getElementById("chips");
+chipsBox.innerHTML = "常见菜一键加：" + PRESETS.map(function(p,i){
+  return '<span class="chip" data-chip="'+i+'"><b>'+esc(p.name)+'</b> '+p.dur+'′</span>';
+}).join("");
+chipsBox.addEventListener("click", function(ev){
+  var t = ev.target.closest("[data-chip]");
+  if (!t) return;
+  var p = PRESETS[+t.getAttribute("data-chip")];
+  if (dishes.some(function(d){ return d.name === p.name; })){ showError(p.name+" 已经在桌上了"); return; }
+  dishes.push({id:uid++, name:p.name, dur:p.dur, machine:p.machine});
+  showError(""); refresh();
+});
+document.getElementById("dinner").addEventListener("input", function(){
+  var v = this.value.split(":");
+  if (v.length===2 && v[0]!=="" && v[1]!==""){
+    state.dinnerMin = (+v[0])*60 + (+v[1]);
+    refresh();
+  }
+});
+document.getElementById("stoves").addEventListener("change", function(){
+  state.stoves = +this.value;
+  refresh();
+});
+document.getElementById("addDemo").addEventListener("click", function(){
+  dishes = []; uid = 1;
+  PRESETS.forEach(function(p){ dishes.push({id:uid++, name:p.name, dur:p.dur, machine:p.machine}); });
+  showError(""); refresh();
+});
+document.getElementById("clearAll").addEventListener("click", function(){
+  dishes = []; uid = 1; showError(""); refresh();
+});
+document.getElementById("copyBtn").addEventListener("click", function(){
+  if (!dishes.length){ showError("还没有菜可复制"); return; }
+  var plan = schedule(dishes, state.stoves).sort(function(a,b){return a.startMin-b.startMin;});
+  var lines = ["【开饭 "+fmtClock(state.dinnerMin)+" 倒推开工清单 · DISHLINE】"];
+  plan.forEach(function(p){
+    lines.push(fmtClock(state.dinnerMin+p.startMin)+" 开始 "+p.dish.name+"（"+MACHINE[p.dish.machine].label+"，"+p.dish.dur+" 分钟）");
+  });
+  lines.push(fmtClock(state.dinnerMin)+" 开饭 ✔");
+  var text = lines.join("\n");
+  function fallback(){
+    var ta = document.createElement("textarea");
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); } catch(e){}
+    document.body.removeChild(ta);
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).catch(fallback);
+  } else fallback();
+  var btn = this; var old = btn.textContent;
+  btn.textContent = "已复制 ✓"; setTimeout(function(){ btn.textContent = old; }, 1500);
+});
+
+var st = document.createElement("div"); st.id="selftest"; document.body.appendChild(st);
+selftest();
+refresh();
+setInterval(refresh, 30000);
+</script>
+</body>
+</html>
