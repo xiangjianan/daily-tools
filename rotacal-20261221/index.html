@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ROTACAL · 轮班日历生成器</title>
+<meta name="description" content="粘贴轮班循环（白白中中夜夜休休）+锚点日期，即刻生成彩色月历、今天班次卡、连休扫描与手机日历 ICS 导入。纯本地，零上传。">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🗓️</text></svg>">
+<style>
+:root{
+  --bg:#0d1117;--panel:#161b22;--line:#21262d;--fg:#e6edf3;--mut:#8b949e;
+  --acc:#58a6ff;--ok:#3fb950;--warn:#d29922;--danger:#f85149;
+  --bai:#3d7dd8;--baiBg:#1a2f4d;--zhong:#d29922;--zhongBg:#3a2d0e;
+  --ye:#8957e5;--yeBg:#251940;--xiu:#3fb950;--xiuBg:#12261a;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans SC",sans-serif;
+padding:max(20px,env(safe-area-inset-top)) 14px max(40px,env(safe-area-inset-bottom))}
+main{max-width:640px;margin:0 auto}
+h1{font-size:21px;letter-spacing:.5px}
+.sub{color:var(--mut);font-size:13px;margin:4px 0 18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+.card h2{font-size:14px;color:var(--mut);font-weight:600;margin-bottom:10px;letter-spacing:.3px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+label{font-size:13px;color:var(--mut)}
+input[type=text],input[type=date]{background:#0d1117;border:1px solid var(--line);border-radius:8px;color:var(--fg);
+padding:8px 10px;font-size:15px;font-family:inherit}
+input[type=text]{flex:1;min-width:0}
+input:focus{outline:none;border-color:var(--acc)}
+.chip{border:1px solid var(--line);background:#0d1117;color:var(--fg);border-radius:999px;padding:5px 12px;
+font-size:13px;cursor:pointer;font-family:inherit}
+.chip:hover{border-color:var(--acc)}
+.chip.on{border-color:var(--acc);background:#12233c;color:var(--acc)}
+.hint{font-size:12.5px;color:var(--mut);margin-top:8px}
+.hint.err{color:var(--danger)}
+.times{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center;margin-top:10px}
+.times label{text-align:right;white-space:nowrap}
+.times input{width:100%;max-width:180px}
+/* 今天卡 */
+.today{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.badge{display:inline-flex;align-items:center;justify-content:center;min-width:52px;height:52px;border-radius:12px;
+font-size:24px;font-weight:700}
+.b-bai{background:var(--baiBg);color:#79b8ff}
+.b-zhong{background:var(--zhongBg);color:#e3b341}
+.b-ye{background:var(--yeBg);color:#d2a8ff}
+.b-xiu{background:var(--xiuBg);color:#56d364}
+.today .info{flex:1;min-width:180px}
+.today .big{font-size:17px;font-weight:600}
+.today .sm{color:var(--mut);font-size:13px}
+/* 月历 */
+.mhead{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.mhead .m{font-size:16px;font-weight:600}
+.nav{display:flex;gap:6px}
+.nav button{background:#0d1117;border:1px solid var(--line);color:var(--fg);border-radius:8px;padding:5px 14px;
+font-size:14px;cursor:pointer;font-family:inherit}
+.nav button:hover{border-color:var(--acc)}
+table.cal{width:100%;border-collapse:collapse;table-layout:fixed}
+.cal th{color:var(--mut);font-size:12px;font-weight:500;padding:4px 0}
+.cal td{padding:3px}
+.cell{border-radius:9px;text-align:center;padding:6px 2px;min-height:52px;cursor:pointer;position:relative}
+.cell .d{font-size:12px;color:var(--mut);font-variant-numeric:tabular-nums}
+.cell .s{font-size:16px;font-weight:700;line-height:1.3}
+.c-bai{background:var(--baiBg)}.c-bai .s{color:#79b8ff}
+.c-zhong{background:var(--zhongBg)}.c-zhong .s{color:#e3b341}
+.c-ye{background:var(--yeBg)}.c-ye .s{color:#d2a8ff}
+.c-xiu{background:var(--xiuBg)}.c-xiu .s{color:#56d364}
+.c-blank{cursor:default}
+.cell.today{outline:2px solid var(--acc);outline-offset:-2px}
+.cell.sel{outline:2px dashed var(--mut);outline-offset:-2px}
+.legend{display:flex;gap:12px;flex-wrap:wrap;margin-top:10px;font-size:12.5px;color:var(--mut)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px;font-style:normal}
+.daydetail{margin-top:10px;font-size:14px;color:var(--fg);border-top:1px solid var(--line);padding-top:10px}
+.daydetail b{color:var(--acc)}
+/* 扫描 */
+.scan li{list-style:none;padding:8px 0;border-top:1px solid var(--line);font-size:14px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.scan li:first-child{border-top:none}
+.scan .r{color:var(--mut);font-size:13px}
+.stat{display:flex;gap:18px;margin-bottom:8px;font-size:13.5px}
+.stat b{color:var(--acc);font-variant-numeric:tabular-nums}
+/* 按钮 */
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.btn{background:#12233c;border:1px solid #1f4a7a;color:var(--acc);border-radius:8px;padding:8px 14px;
+font-size:14px;cursor:pointer;font-family:inherit}
+.btn:hover{filter:brightness(1.2)}
+.btn.ghost{background:#0d1117;border-color:var(--line);color:var(--fg)}
+textarea.io{width:100%;background:#0d1117;border:1px solid var(--line);border-radius:8px;color:var(--fg);
+padding:8px;font-size:12px;font-family:ui-monospace,monospace;margin-top:8px;display:none}
+textarea.io.show{display:block}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1f6feb;color:#fff;
+padding:8px 18px;border-radius:999px;font-size:13.5px;opacity:0;pointer-events:none;transition:opacity .25s;z-index:9}
+.toast.show{opacity:1}
+.selftest{font-size:12px;color:var(--mut);margin-top:14px}
+.selftest b{color:var(--ok)}
+@media print{
+  body{background:#fff;color:#111;padding:8px}
+  .card{border-color:#ccc;background:#fff}
+  .card h2,.sub,.hint,.selftest,.toast{display:none}
+  .nav,.acts,#cfgCard .btn{display:none}
+  input{border-color:#bbb;color:#111;background:#fff}
+  textarea.io{display:none!important}
+}
+@media (max-width:420px){
+  .cell{min-height:44px;padding:4px 1px}
+  .cell .s{font-size:14px}
+  .times input{max-width:150px}
+}
+</style>
+</head>
+<body>
+<main>
+<h1>🗓️ ROTACAL · 轮班日历</h1>
+<p class="sub">粘贴你的倒班循环 + 循环首日，即刻生成月历、今天班次卡、连休扫描，还能导出 .ics 进手机日历。全程本地计算，零上传。</p>
+
+<div class="card" id="cfgCard">
+  <h2>① 我的班次循环</h2>
+  <div class="row" id="presets"></div>
+  <div class="row" style="margin-top:10px">
+    <label for="patIn">循环串</label>
+    <input type="text" id="patIn" placeholder="例：白白中中夜夜休休" maxlength="40" spellcheck="false">
+    <button class="btn" id="applyBtn">生成</button>
+  </div>
+  <p class="hint">只认 <b>白 / 中 / 夜 / 休</b> 四个字，顺序即轮转顺序，长度 2–31 天。不同班组错开：把同事的循环串同样贴进来，起始日不同即可。</p>
+  <div class="row" style="margin-top:10px">
+    <label for="anchorIn">循环首日（串的第 1 个字是这天）</label>
+    <input type="date" id="anchorIn">
+  </div>
+  <div class="times">
+    <label>白班</label><input type="text" id="t-bai" spellcheck="false" placeholder="08:00-16:30">
+    <label>中班</label><input type="text" id="t-zhong" spellcheck="false" placeholder="16:00-23:30">
+    <label>夜班</label><input type="text" id="t-ye" spellcheck="false" placeholder="23:00-07:30">
+  </div>
+  <p class="hint">时间段可改，支持跨午夜（结束小于开始自动算次日）。</p>
+</div>
+
+<div class="card">
+  <h2>② 今天</h2>
+  <div class="today" id="todayCard"></div>
+</div>
+
+<div class="card">
+  <div class="mhead">
+    <span class="m" id="mTitle"></span>
+    <span class="nav">
+      <button id="prevBtn" aria-label="上个月">‹</button>
+      <button id="curBtn">今月</button>
+      <button id="nextBtn" aria-label="下个月">›</button>
+    </span>
+  </div>
+  <table class="cal"><thead id="calHead"></thead><tbody id="calBody"></tbody></table>
+  <div class="legend">
+    <span><i style="background:var(--bai)"></i>白班</span>
+    <span><i style="background:var(--zhong)"></i>中班</span>
+    <span><i style="background:var(--ye)"></i>夜班</span>
+    <span><i style="background:var(--xiu)"></i>休息</span>
+  </div>
+  <div class="daydetail" id="dayDetail">点任意一天看班次与倒计时。</div>
+</div>
+
+<div class="card">
+  <h2>③ 未来 90 天 · 连休扫描</h2>
+  <div class="stat" id="statLine"></div>
+  <ul class="scan" id="scanList"></ul>
+  <p class="hint">连续 ≥2 天的整段休息（法定节假日不在此列，倒班族的休息本来就错峰）。</p>
+</div>
+
+<div class="card">
+  <h2>④ 带走</h2>
+  <div class="acts">
+    <button class="btn" id="icsBtn">📅 导出 .ics 进手机日历（未来 180 天）</button>
+    <button class="btn ghost" id="icsCopyBtn">复制 ICS 文本</button>
+    <button class="btn ghost" id="txtBtn">复制本月文字表</button>
+    <button class="btn ghost" id="shareBtn">复制分享链接</button>
+    <button class="btn ghost" id="printBtn">🖨️ 打印</button>
+  </div>
+  <textarea class="io" id="ioBox" readonly spellcheck="false"></textarea>
+  <p class="hint">.ics 下载后用微信/QQ 传到手机点开即可并入系统日历；闹钟建议：班前 1 小时起床洗漱。</p>
+</div>
+
+<p class="selftest" id="selftestOut">selftest: 运行中…</p>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+/* ---------- 常量与状态 ---------- */
+var KEYS = ['白','中','夜','休'];
+var CLS = {'白':'bai','中':'zhong','夜':'ye','休':'xiu'};
+var PRESETS = [
+  {name:'四班三倒 白中夜休', pat:'白中夜休'},
+  {name:'两班对倒 白白中中夜夜休休', pat:'白白中中夜夜休休'},
+  {name:'上二休二', pat:'白白休休'},
+  {name:' nurse 夜夜休休', pat:'夜夜休休'},
+  {name:'常白班 上六休一', pat:'白白白白白白休'}
+];
+var state = {
+  pat: '白白中中夜夜休休',
+  anchor: null,           // 'YYYY-MM-DD'
+  times: {'白':'08:00-16:30','中':'16:00-23:30','夜':'23:00-07:30'},
+  view: null              // 当前查看的月 {y,m}
+};
+
+/* ---------- 基础工具 ---------- */
+function pad(n){ return (n<10?'0':'')+n; }
+function ymd(d){ return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()); }
+function parseYmd(s){ var m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s||''); if(!m) return null;
+  var d=new Date(+m[1],+m[2]-1,+m[3]); return (d.getFullYear()!==+m[1]||d.getMonth()!==+m[2]-1||d.getDate()!==+m[3])?null:d; }
+function dayDiff(a,b){ // b-a 的天数（按本地日历日）
+  var A=new Date(a.getFullYear(),a.getMonth(),a.getDate()), B=new Date(b.getFullYear(),b.getMonth(),b.getDate());
+  return Math.round((B-A)/86400000); }
+function shiftAt(date){ // 返回 {key, cls} 或 null（配置无效）
+  if(!state.pat.length || !state.anchor) return null;
+  var a=parseYmd(state.anchor); if(!a) return null;
+  var n=dayDiff(a,date);
+  var L=state.pat.length;
+  return state.pat[((n%L)+L)%L];
+}
+function parseRange(s){ // '08:00-16:30' → {sh,sm,eh,em,cross:bool} 或 null
+  var m=/^\s*(\d{1,2})[:：](\d{2})\s*[-–—~至到]\s*(\d{1,2})[:：](\d{2})\s*$/.exec(s||'');
+  if(!m) return null;
+  var sh=+m[1],sm=+m[2],eh=+m[3],em=+m[4];
+  if(sh>23||eh>23||sm>59||em>59) return null;
+  return {sh:sh,sm:sm,eh:eh,em:em,cross:(eh*60+em)<=(sh*60+sm)};
+}
+function fmtRange(key){ var r=parseRange(state.times[key]); if(!r) return '';
+  return pad(r.sh)+':'+pad(r.sm)+'–'+pad(r.eh)+':'+pad(r.em)+(r.cross?'（次日）':''); }
+
+/* ---------- 配置 ---------- */
+function validatePat(s){
+  s=(s||'').replace(/[\s,，、/]+/g,'');
+  if(!s) return {err:'循环串不能为空'};
+  if(s.length<2||s.length>31) return {err:'循环长度需在 2–31 天之间'};
+  for(var i=0;i<s.length;i++) if(KEYS.indexOf(s[i])<0) return {err:'第 '+(i+1)+' 个字「'+s[i]+'」不认识，只认 白/中/夜/休'};
+  return {pat:s};
+}
+function applyConfig(){
+  var box=document.getElementById('patIn');
+  var v=validatePat(box.value);
+  if(v.err){ setHint(v.err); return false; }
+  state.pat=v.pat;
+  var a=parseYmd(document.getElementById('anchorIn').value);
+  if(!a){ setHint('锚点日期无效'); return false; }
+  state.anchor=ymd(a);
+  var badTime=false;
+  ['白','中','夜'].forEach(function(k){
+    var r=parseRange(document.getElementById('t-'+(k==='白'?'bai':k==='中'?'zhong':'ye')).value);
+    if(r) state.times[k]=document.getElementById('t-'+(k==='白'?'bai':k==='中'?'zhong':'ye')).value.replace(/[–—~至到]/,'-').replace(/\s/g,'');
+    else badTime=true;
+  });
+  if(badTime) setHint('时间段格式看不懂的已保留原值（例：08:00-16:30）');
+  else setHint('');
+  save(); renderAll();
+  return true;
+}
+function setHint(msg){
+  var el=document.querySelector('#cfgCard .hint.err')||null;
+  var hints=document.querySelectorAll('#cfgCard .hint');
+  var target=hints[1]; // 循环串下方那条
+  hints.forEach(function(h,i){ if(i===1){ h.textContent=msg||'只认 白 / 中 / 夜 / 休 四个字，顺序即轮转顺序，长度 2–31 天。不同班组错开：把同事的循环串同样贴进来，起始日不同即可。'; h.className='hint'+(msg?' err':''); } });
+}
+
+/* ---------- 持久化与分享 ---------- */
+function save(){
+  try{ localStorage.setItem('rotacal', JSON.stringify({p:state.pat,a:state.anchor,t:state.times})); }catch(e){}
+}
+function load(){
+  var fromHash=null;
+  if(location.hash.indexOf('#c=')===0){
+    try{
+      var j=decodeURIComponent(atob(decodeURIComponent(location.hash.slice(3))));
+      fromHash=JSON.parse(j);
+    }catch(e){}
+  }
+  var src=fromHash;
+  if(!src){ try{ src=JSON.parse(localStorage.getItem('rotacal')||'null'); }catch(e){} }
+  if(src && src.p && !validatePat(src.p).err){ state.pat=src.p; }
+  state.anchor=(src && src.a && parseYmd(src.a)) ? src.a : ymd(new Date());
+  if(src && src.t){ ['白','中','夜'].forEach(function(k){ var r=parseRange(src.t[k]); if(r) state.times[k]=src.t[k]; }); }
+}
+function shareURL(){
+  var payload=encodeURIComponent(btoa(encodeURIComponent(JSON.stringify({p:state.pat,a:state.anchor,t:state.times}))));
+  return location.origin+location.pathname+'#c='+payload;
+}
+
+/* ---------- 今天卡 ---------- */
+function renderToday(){
+  var el=document.getElementById('todayCard');
+  var now=new Date(); var k=shiftAt(now);
+  var html='';
+  if(k===null){ el.innerHTML='<div class="info">配置有误，请检查上方循环串。</div>'; return; }
+  if(k==='休'){
+    // 找下一个班
+    var next=null;
+    for(var i=1;i<=state.pat.length*2+1;i++){
+      var d=new Date(now.getFullYear(),now.getMonth(),now.getDate()+i);
+      var kk=shiftAt(d);
+      if(kk&&kk!=='休'){ next={d:d,k:kk}; break; }
+    }
+    html='<span class="badge b-xiu">休</span><div class="info"><div class="big">今天休息</div><div class="sm">'+
+      (next?('下个班：'+(next.d.getMonth()+1)+'月'+next.d.getDate()+'日 '+next.k+'班 '+fmtRange(next.k)):'')+'</div></div>';
+  }else{
+    var r=parseRange(state.times[k]);
+    var alarm='';
+    if(r){ var mins=r.sh*60+r.sm-60;
+      if(mins<0) mins+=1440;
+      alarm='建议 '+pad(Math.floor(mins/60))+':'+pad(mins%60)+' 起床（班前 1 小时）'; }
+    html='<span class="badge b-'+CLS[k]+'">'+k+'</span><div class="info"><div class="big">'+k+'班 '+fmtRange(k)+'</div>'+
+      '<div class="sm">'+alarm+'</div></div>';
+  }
+  el.innerHTML=html;
+}
+
+/* ---------- 月历 ---------- */
+function renderCal(){
+  var head=document.getElementById('calHead'), body=document.getElementById('calBody');
+  var names=['一','二','三','四','五','六','日'];
+  head.innerHTML='<tr>'+names.map(function(n){return '<th>'+n+'</th>';}).join('')+'</tr>';
+  var y=state.view.y, m=state.view.m;
+  document.getElementById('mTitle').textContent=y+' 年 '+(m+1)+' 月';
+  var first=new Date(y,m,1);
+  var off=(first.getDay()+6)%7; // 周一=0
+  var dim=new Date(y,m+1,0).getDate();
+  var today=new Date(); var ty=ymd(today);
+  var rows=[];
+  var day=1-off;
+  while(day<=dim){
+    var tds='';
+    for(var c=0;c<7;c++,day++){
+      if(day<1||day>dim){ tds+='<td class="cell c-blank"></td>'; continue; }
+      var d=new Date(y,m,day);
+      var k=shiftAt(d);
+      var cls='cell '+(k?('c-'+CLS[k]):'');
+      if(ymd(d)===ty) cls+=' today';
+      if(state.selDay&&ymd(state.selDay)===ymd(d)) cls+=' sel';
+      tds+='<td class="'+cls+'" data-d="'+ymd(d)+'"><div class="d">'+day+'</div><div class="s">'+(k||'')+'</div></td>';
+    }
+    rows.push('<tr>'+tds+'</tr>');
+  }
+  body.innerHTML=rows.join('');
+}
+function selectDay(dstr){
+  state.selDay=parseYmd(dstr);
+  var k=shiftAt(state.selDay);
+  var el=document.getElementById('dayDetail');
+  if(k===null){ el.textContent='配置有误。'; return; }
+  var diff=dayDiff(new Date(),state.selDay);
+  var when= diff===0?'就是今天':(diff>0?'还有 '+diff+' 天':'已过 '+(-diff)+' 天');
+  var txt=(state.selDay.getMonth()+1)+'月'+state.selDay.getDate()+'日 · ';
+  if(k==='休') txt+='<b>休</b>（'+when+'）';
+  else txt+='<b>'+k+'班 '+fmtRange(k)+'</b>（'+when+'）';
+  el.innerHTML=txt;
+  renderCal();
+}
+
+/* ---------- 连休扫描 + 统计 ---------- */
+function renderScan(){
+  var list=document.getElementById('scanList'), stat=document.getElementById('statLine');
+  var start=new Date(); start.setHours(0,0,0,0);
+  var workDays=0, nights=0, runs=[], run=null;
+  for(var i=0;i<90;i++){
+    var d=new Date(start.getFullYear(),start.getMonth(),start.getDate()+i);
+    var k=shiftAt(d);
+    if(k===null){ list.innerHTML='<li>配置有误。</li>'; stat.textContent=''; return; }
+    if(k!=='休'){ workDays++; if(k==='夜') nights++; if(run){runs.push(run);run=null;} }
+    else{ if(run) run.len++; else run={d:d,len:1}; }
+  }
+  if(run) runs.push(run);
+  stat.innerHTML='<span>未来 30 天上班 <b>'+(function(){var w=0,s=new Date();
+    for(var i=0;i<30;i++){var k=shiftAt(new Date(s.getFullYear(),s.getMonth(),s.getDate()+i)); if(k&&k!=='休')w++;} return w;})()+'</b> 天</span>'+
+    '<span>夜班 <b>'+nights+'</b> 次（90 天）</span>';
+  if(!runs.length){ list.innerHTML='<li>90 天内没有 ≥2 天的连续休息。</li>'; return; }
+  var html='';
+  runs.slice(0,3).forEach(function(r){
+    var e=new Date(r.d.getFullYear(),r.d.getMonth(),r.d.getDate()+r.len-1);
+    var wait=dayDiff(start,r.d);
+    html+='<li><span>'+r.len+' 天连休 · '+(r.d.getMonth()+1)+'月'+r.d.getDate()+'日–'+(e.getMonth()+1)+'月'+e.getDate()+'日</span>'+
+      '<span class="r">'+(wait===0?'今天开始':wait+' 天后开始')+'</span></li>';
+  });
+  list.innerHTML=html;
+}
+
+/* ---------- ICS 导出 ---------- */
+function buildICS(){
+  var start=new Date(); start.setHours(0,0,0,0);
+  var lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//rotacal//CN','CALSCALE:GREGORIAN'];
+  var stamp=(function(){var d=new Date();return d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+'T'+pad(d.getHours())+pad(d.getMinutes())+pad(d.getSeconds());})();
+  var count=0;
+  for(var i=-7;i<=180;i++){
+    var d=new Date(start.getFullYear(),start.getMonth(),start.getDate()+i);
+    var k=shiftAt(d); if(!k||k==='休') continue;
+    var r=parseRange(state.times[k]); if(!r) continue;
+    var endD=d;
+    if(r.cross) endD=new Date(d.getFullYear(),d.getMonth(),d.getDate()+1);
+    var ds=ymd(d).replace(/-/g,''), de=ymd(endD).replace(/-/g,'');
+    lines.push('BEGIN:VEVENT');
+    lines.push('UID:rotacal-'+ds+'-'+CLS[k]+'@rotacal.local');
+    lines.push('DTSTAMP:'+stamp+'Z');
+    lines.push('DTSTART:'+ds+'T'+pad(r.sh)+pad(r.sm)+'00');
+    lines.push('DTEND:'+de+'T'+pad(r.eh)+pad(r.em)+'00');
+    lines.push('SUMMARY:'+k+'班 '+state.times[k].replace('-','–')+(r.cross?'（次日）':''));
+    lines.push('END:VEVENT');
+    count++;
+  }
+  lines.push('END:VCALENDAR');
+  return {text:lines.join('\r\n')+'\r\n', count:count};
+}
+function downloadICS(){
+  var ics=buildICS();
+  if(!ics.count){ toast('没有可导出的班次，先检查配置'); return; }
+  var blob=new Blob([ics.text],{type:'text/calendar;charset=utf-8'});
+  var a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='rotacal-班表.ics';
+  document.body.appendChild(a); a.click();
+  setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},400);
+  toast('已下载（'+ics.count+' 个班次）');
+}
+function copyText(t,msg){
+  var done=function(){ toast(msg||'已复制'); };
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(t).then(done,function(){ fallbackCopy(t); done(); });
+  }else{ fallbackCopy(t); done(); }
+}
+function fallbackCopy(t){
+  var box=document.getElementById('ioBox');
+  box.value=t; box.classList.add('show'); box.select();
+  try{ document.execCommand('copy'); }catch(e){}
+  box.classList.remove('show');
+}
+function monthText(){
+  var y=state.view.y,m=state.view.m;
+  var dim=new Date(y,m+1,0).getDate();
+  var out=y+'年'+(m+1)+'月班表（循环 '+state.pat+'，首日 '+state.anchor+'）：';
+  var parts=[];
+  for(var i=1;i<=dim;i++){
+    var k=shiftAt(new Date(y,m,i));
+    parts.push(i+(k||'?'));
+  }
+  return out+'\n'+parts.join(' ');
+}
+
+/* ---------- UI 杂项 ---------- */
+var toastTimer=null;
+function toast(msg){
+  var el=document.getElementById('toast');
+  el.textContent=msg; el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(function(){el.classList.remove('show');},1800);
+}
+function renderPresets(){
+  var box=document.getElementById('presets');
+  box.innerHTML='';
+  PRESETS.forEach(function(p,idx){
+    var b=document.createElement('button');
+    b.className='chip'+(p.pat===state.pat?' on':'');
+    b.textContent=p.name;
+    b.onclick=function(){ document.getElementById('patIn').value=p.pat; applyConfig(); markPresets(); };
+    box.appendChild(b);
+  });
+}
+function markPresets(){
+  var chips=document.querySelectorAll('#presets .chip');
+  var cur=document.getElementById('patIn').value.replace(/[\s,，、/]+/g,'');
+  chips.forEach(function(c,i){ c.className='chip'+(PRESETS[i].pat===cur?' on':''); });
+}
+function renderAll(){ renderToday(); renderCal(); renderScan(); markPresets(); }
+
+/* ---------- selftest ---------- */
+function selftest(){
+  var t=[]; function eq(name,a,b){ t.push({name:name,ok:a===b,got:a,want:b}); }
+  // 1 循环串校验
+  eq('pat:8字合法', validatePat('白白中中夜夜休休').pat, '白白中中夜夜休休');
+  t.push({name:'pat:拒绝怪字', ok:!!validatePat('白中X休').err});
+  t.push({name:'pat:拒绝空串', ok:!!validatePat('').err});
+  t.push({name:'pat:拒绝超长', ok:!!validatePat(new Array(40).join('白')).err});
+  // 2 时间解析
+  var r1=parseRange('08:00-16:30'); eq('time:正常', !!r1&&!r1.cross, true);
+  var r2=parseRange('23:00-07:30'); eq('time:跨午夜', !!r2&&r2.cross, true);
+  t.push({name:'time:拒绝25点', ok:!parseRange('25:00-08:00')});
+  t.push({name:'time:拒绝乱写', ok:!parseRange('早上八点')});
+  // 3 轮转数学（含负偏移）
+  var savedPat=state.pat, savedAnchor=state.anchor;
+  state.pat='白中夜休'; state.anchor='2026-12-01';
+  eq('rot:锚点当天=白', shiftAt(new Date(2026,11,1)), '白');
+  eq('rot:+3=休', shiftAt(new Date(2026,11,4)), '休');
+  eq('rot:+4=白', shiftAt(new Date(2026,11,5)), '白');
+  eq('rot:-1=休(负偏移回绕)', shiftAt(new Date(2026,10,30)), '休');
+  eq('rot:+30=夜(整周期+2)', shiftAt(new Date(2026,11,31)), '夜');
+  // 4 连休扫描
+  state.pat='白白休休'; state.anchor='2026-12-01';
+  (function(){
+    var s=new Date(2026,11,1), run=null, runs=[], first=null;
+    for(var i=0;i<90;i++){
+      var d=new Date(s.getFullYear(),s.getMonth(),s.getDate()+i);
+      var k=shiftAt(d);
+      if(k!=='休'){ if(run){runs.push(run);run=null;} }
+      else{ if(run)run.len++; else run={d:d,len:1}; }
+    }
+    if(run)runs.push(run);
+    first=runs[0];
+    t.push({name:'scan:首个连休=12月3日2天', ok:!!(first&&first.d.getTime()===new Date(2026,11,3).getTime()&&first.len===2)});
+  })();
+  // 5 ICS
+  state.pat='白中夜休'; state.anchor=ymd(new Date());
+  state.times['夜']='23:00-07:30';
+  var ics=buildICS();
+  t.push({name:'ics:含VEVENT', ok:ics.text.indexOf('BEGIN:VEVENT')>0&&ics.count>0});
+  t.push({name:'ics:夜班跨天DTEND次日', ok:/DTEND:\d{8}T073000/.test(ics.text)});
+  t.push({name:'ics:CRLF结尾', ok:/\r\n$/.test(ics.text)});
+  state.pat=savedPat; state.anchor=savedAnchor;
+  var fails=t.filter(function(x){return !x.ok;});
+  var out=document.getElementById('selftestOut');
+  out.innerHTML='selftest: '+t.length+' 条断言，'+(fails.length? '<span style="color:var(--danger)">'+fails.length+' 条失败</span>':'<b>全部通过</b>');
+  window.__selftest=t;
+  return fails.length===0;
+}
+
+/* ---------- 启动 ---------- */
+load();
+(function initUI(){
+  document.getElementById('patIn').value=state.pat;
+  document.getElementById('anchorIn').value=state.anchor;
+  document.getElementById('t-bai').value=state.times['白'];
+  document.getElementById('t-zhong').value=state.times['中'];
+  document.getElementById('t-ye').value=state.times['夜'];
+  var now=new Date(); state.view={y:now.getFullYear(),m:now.getMonth()};
+  document.getElementById('applyBtn').onclick=applyConfig;
+  document.getElementById('patIn').addEventListener('input',markPresets);
+  document.getElementById('patIn').addEventListener('keydown',function(e){ if(e.key==='Enter') applyConfig(); });
+  document.getElementById('prevBtn').onclick=function(){ var m=state.view.m-1; if(m<0){m=11;state.view.y--;} state.view.m=m; renderCal(); };
+  document.getElementById('nextBtn').onclick=function(){ var m=state.view.m+1; if(m>11){m=0;state.view.y++;} state.view.m=m; renderCal(); };
+  document.getElementById('curBtn').onclick=function(){ var n=new Date(); state.view={y:n.getFullYear(),m:n.getMonth()}; renderCal(); };
+  document.getElementById('calBody').addEventListener('click',function(e){
+    var td=e.target.closest('td[data-d]');
+    if(td) selectDay(td.getAttribute('data-d'));
+  });
+  document.getElementById('icsBtn').onclick=downloadICS;
+  document.getElementById('icsCopyBtn').onclick=function(){ var ics=buildICS(); copyText(ics.text,'ICS 文本已复制（'+ics.count+' 个班次）'); };
+  document.getElementById('txtBtn').onclick=function(){ copyText(monthText(),'本月文字表已复制'); };
+  document.getElementById('shareBtn').onclick=function(){ copyText(shareURL(),'分享链接已复制，对方打开即得同款班表'); };
+  document.getElementById('printBtn').onclick=function(){ window.print(); };
+})();
+renderPresets();
+renderAll();
+selftest();
+</script>
+</body>
+</html>
