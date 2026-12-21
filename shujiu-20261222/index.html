@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SHUJIU 数九消寒台 · 今天几九了？</title>
+<meta name="description" content="数九消寒台：实时回答「今天几九第几天、离出九还有几天」，并生成可打印的传统消寒图（梅花 81 瓣 / 铜钱 81 枚），一天描一笔，数着数着春天就来。纯本地计算，零上传。">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🪷</text></svg>">
+<style>
+:root{
+  --paper:#f6efe0; --card:#fffdf6; --ink:#2b251c; --mut:#8a7f6d; --line:#e4d9c3;
+  --cinnabar:#b03a2e; --cinnabar-soft:#e8a39b; --bronze:#8a6a3b; --gold:#c9a227;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  background:var(--paper); color:var(--ink);
+  font:15px/1.75 "Noto Serif SC","Songti SC","STSong","SimSun",serif;
+  padding:max(20px,env(safe-area-inset-top)) 14px max(36px,env(safe-area-inset-bottom));
+}
+main{max-width:640px;margin:0 auto}
+h1{font-size:24px;letter-spacing:2px;font-weight:700}
+h1 .en{font-size:12px;letter-spacing:3px;color:var(--mut);font-weight:400;margin-left:8px;font-family:ui-monospace,Menlo,monospace}
+.sub{color:var(--mut);font-size:13px;margin:4px 0 22px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px 18px 16px;margin-bottom:16px;
+  box-shadow:0 1px 0 rgba(43,37,28,.05)}
+.today-big{font-size:30px;font-weight:700;letter-spacing:2px;line-height:1.35}
+.today-big .bar{color:var(--cinnabar)}
+.today-meta{color:var(--mut);font-size:13px;margin-top:6px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.chip{border:1px solid var(--line);border-radius:999px;padding:3px 12px;font-size:12.5px;background:#fbf7ec;color:var(--ink)}
+.chip.hot{border-color:var(--cinnabar-soft);color:var(--cinnabar);background:#fdf3f0;font-weight:600}
+.strip{display:flex;gap:2px;margin-top:14px;flex-wrap:wrap}
+.strip i{width:calc((100% - 80px)/9);min-width:6px;aspect-ratio:1/1.15;background:#eee4cf;border-radius:2px;display:block}
+.strip i.on{background:var(--cinnabar)}
+.strip i.now{background:#f6d8d3;outline:1.5px solid var(--cinnabar);outline-offset:0}
+.strip-cap{font-size:12px;color:var(--mut);margin-top:6px}
+h2{font-size:15px;letter-spacing:1px;margin-bottom:10px;color:var(--ink)}
+h2 .hint{font-size:12px;color:var(--mut);font-weight:400;letter-spacing:0;margin-left:8px}
+.verse{font-size:16px;line-height:2.15}
+.verse .ln{display:block;padding:1px 8px;border-radius:6px;color:#4a4237}
+.verse .ln.cur{background:#fdf3f0;color:var(--cinnabar);font-weight:700;box-shadow:inset 2px 0 0 var(--cinnabar)}
+.song-tabs{display:flex;gap:8px;margin-bottom:10px}
+.seg{border:1px solid var(--line);background:#fbf7ec;color:var(--mut);border-radius:8px;padding:5px 14px;font-size:13px;cursor:pointer;font-family:inherit}
+.seg.on{background:var(--cinnabar);border-color:var(--cinnabar);color:#fff}
+.canvas-wrap{display:flex;justify-content:center;background:#fbf6ea;border:1px solid var(--line);border-radius:10px;padding:10px}
+.canvas-wrap svg{width:100%;max-width:480px;height:auto;display:block}
+.cap{font-size:13px;color:var(--mut);margin-top:10px;text-align:center}
+.cap b{color:var(--cinnabar);font-weight:700}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.toolbar .grow{flex:1}
+select{font-family:inherit;font-size:13px;padding:5px 10px;border:1px solid var(--line);border-radius:8px;background:#fbf7ec;color:var(--ink)}
+.btn{font-family:inherit;font-size:13.5px;padding:8px 16px;border-radius:9px;border:1px solid var(--line);
+  background:var(--card);color:var(--ink);cursor:pointer;letter-spacing:1px}
+.btn.primary{background:var(--cinnabar);border-color:var(--cinnabar);color:#fff}
+.btn:hover{filter:brightness(.97)}
+.notes{font-size:12.5px;color:var(--mut);line-height:1.9}
+.notes b{color:#6b5f4d;font-weight:700}
+footer{margin-top:18px;text-align:center;color:var(--mut);font-size:12px}
+footer a{color:var(--cinnabar);text-decoration:none}
+#selftest{display:none;white-space:pre-wrap;font:11px/1.5 ui-monospace,Menlo,monospace;color:#7a6a4f;background:#f2ead8;border:1px dashed var(--line);border-radius:8px;padding:10px;margin-top:14px}
+.toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(20px);opacity:0;pointer-events:none;
+  background:#2b251c;color:#f6efe0;font-size:13px;padding:8px 18px;border-radius:999px;transition:all .25s;z-index:9}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+@media (max-width:420px){
+  .today-big{font-size:24px}
+  .verse{font-size:15px}
+  .strip i{min-width:5px}
+}
+@media print{
+  body{background:#fff;padding:0}
+  main{max-width:100%}
+  .no-print{display:none !important}
+  .card{box-shadow:none;border:none;background:#fff;padding:6px 0;margin-bottom:8px}
+  .canvas-wrap{border:none;background:#fff}
+  .canvas-wrap svg{max-width:430px}
+  .sub{display:none}
+  .today-big{font-size:20px}
+  .verse{font-size:13px;line-height:1.9}
+  .print-title{display:block !important;font-size:15px;letter-spacing:4px;text-align:center;margin:2px 0 10px;color:#2b251c}
+  footer{display:none}
+  #selftest{display:none !important}
+}
+.print-title{display:none}
+</style>
+</head>
+<body>
+<main>
+  <h1>数九消寒台<span class="en">SHUJIU</span></h1>
+  <p class="sub">冬至起数，九九八十一天——打开即答「今天几九了」，再把这张消寒图打印出来，一天描一笔，数着数着春天就来。</p>
+
+  <div class="card">
+    <div class="today-big" id="big">…</div>
+    <div class="today-meta" id="meta"></div>
+    <div class="chips" id="chips"></div>
+    <div class="strip" id="strip" aria-hidden="true"></div>
+    <div class="strip-cap" id="stripCap"></div>
+  </div>
+
+  <div class="card">
+    <h2>九九歌<span class="hint" id="songHint"></span></h2>
+    <div class="song-tabs no-print" id="songTabs"></div>
+    <div class="verse" id="verse"></div>
+  </div>
+
+  <div class="card">
+    <h2>消寒图<span class="hint">冬至当天涂第一笔 · 共八十一笔</span></h2>
+    <div class="toolbar no-print">
+      <button class="seg on" id="tabPlum">🪷 梅花版</button>
+      <button class="seg" id="tabCoin">🪙 铜钱版</button>
+      <span class="grow"></span>
+      <label style="font-size:12.5px;color:var(--mut)">冬天起于
+        <select id="yearSel"></select>
+      </label>
+    </div>
+    <div class="canvas-wrap" id="canvasWrap"></div>
+    <div class="cap" id="cap"></div>
+    <div class="chips no-print" style="margin-top:14px">
+      <button class="btn primary" id="btnPrint">🖨️ 打印消寒图</button>
+      <button class="btn" id="btnPng">⬇️ 下载 PNG</button>
+      <button class="btn" id="btnCopy">📋 复制今日卡</button>
+    </div>
+  </div>
+
+  <div class="card notes">
+    <b>口径与诚实话</b><br>
+    · 数九从<b>冬至日</b>起算（通行口径），冬至时刻由 Meeus 太阳黄经算法就地计算（北京时间），并对照近年官方冬至日历自检。<br>
+    · 九九歌谚语<b>各地版本不一</b>，这里收录北方通行版与四川版两种，仅供参照，不做气候预报。<br>
+    · 消寒图为传统「画九/写九」习俗的数字化：梅花版九朵×九瓣、铜钱版八十一枚，各八十一笔；原俗另有「亭前垂柳珍重待春風」九字逐笔描红版，宜手绘。<br>
+    · 全部计算在浏览器本地完成，无任何网络请求与上传。
+  </div>
+
+  <div id="selftest"></div>
+  <footer>每日创意小工具 · <a href="../">← 返回目录</a> · #100</footer>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+/* ============ 基础：儒略日 & 太阳黄经（Meeus 低阶近似，精度对本用途绰绰有余） ============ */
+const DAY_MS = 86400000;
+const RAD = Math.PI / 180;
+
+function jdFromYMD(y, m, d){ // Gregorian, 0h UT, m:1-12
+  let Y = y, M = m;
+  if (M <= 2){ Y -= 1; M += 12; }
+  const A = Math.floor(Y / 100), B = 2 - A + Math.floor(A / 4);
+  return Math.floor(365.25 * (Y + 4716)) + Math.floor(30.6001 * (M + 1)) + d + B - 1524.5;
+}
+function civilFromJD(jd){ // returns {y,m,d,h,min} in the given jd frame
+  const z = Math.floor(jd + 0.5), f = jd + 0.5 - z;
+  let a = z;
+  if (z >= 2299161){
+    const al = Math.floor((z - 1867216.25) / 36524.25);
+    a = z + 1 + al - Math.floor(al / 4);
+  }
+  const b = a + 1524, c = Math.floor((b - 122.1) / 365.25), e = Math.floor(365.25 * c);
+  const d0 = b - e, m0 = Math.floor(d0 / 30.6001);
+  const dayF = d0 - Math.floor(30.6001 * m0);
+  const day = Math.floor(dayF) + (dayF % 1 >= 0.9999995 ? 1 : 0); // carry guard
+  const month = m0 < 14 ? m0 - 1 : m0 - 13;
+  const year = month > 2 ? c - 4716 : c - 4715;
+  let hF = f * 24, h = Math.floor(hF), mi = Math.round((hF - h) * 60);
+  if (mi === 60){ mi = 0; h += 1; }
+  return { y: year, m: month, d: day, h, min: mi };
+}
+function solarLongitude(jd){ // apparent geocentric ecliptic longitude, deg [0,360)
+  const T = (jd - 2451545.0) / 36525;
+  const L0 = 280.46646 + 36000.76983 * T + 0.0003032 * T * T;
+  const M = (357.52911 + 35999.05029 * T - 0.0001537 * T * T) * RAD;
+  const C = (1.914602 - 0.004817 * T - 0.000014 * T * T) * Math.sin(M)
+          + (0.019993 - 0.000101 * T) * Math.sin(2 * M)
+          + 0.000289 * Math.sin(3 * M);
+  const omega = (125.04 - 1934.136 * T) * RAD;
+  let lam = L0 + C - 0.00569 - 0.00478 * Math.sin(omega);
+  lam = ((lam % 360) + 360) % 360;
+  return lam;
+}
+function wrap180(x){ return ((x % 360) + 540) % 360 - 180; }
+// 冬至 = 视太阳黄经 270°。返回北京时区的儒略日（含时刻）
+function winterSolsticeJD(year){
+  let jd = jdFromYMD(year, 12, 21); // 0h UT 初值
+  for (let i = 0; i < 12; i++){
+    const err = wrap180(solarLongitude(jd) - 270);
+    if (Math.abs(err) < 1e-6) break;
+    jd -= err / 0.98565; // 黄经日均速（12 月约 1.019，迭代收敛即可）
+  }
+  return jd;
+}
+function solsticeBJ(year){ // 北京时间 (UTC+8)
+  const c = civilFromJD(winterSolsticeJD(year) + 8 / 24);
+  return { y: c.y, m: c.m, d: c.d, h: c.h, min: c.min,
+           epochDay: Math.floor(Date.UTC(c.y, c.m - 1, c.d) / DAY_MS) };
+}
+function epochDay(y, m, d){ return Math.floor(Date.UTC(y, m - 1, d) / DAY_MS); }
+
+/* ============ 数九状态机 ============ */
+const NINE = 9, TOTAL = 81;
+function seasonFor(ed, year){ // ed=epochDay, year=ed 所在公历年
+  const sThis = solsticeBJ(year);
+  if (ed >= sThis.epochDay) return packSeason(year, ed, sThis);
+  const sPrev = solsticeBJ(year - 1);
+  if (ed >= sPrev.epochDay) return packSeason(year - 1, ed, sPrev);
+  // 今冬未到
+  return { state: 'before', startYear: year, daysToWinter: sThis.epochDay - ed,
+           solstice: sThis, day: 0, nine: 0, nineDay: 0 };
+}
+function packSeason(startYear, ed, s){
+  const day = ed - s.epochDay + 1; // 冬至当天 = 第 1 天
+  if (day < 1) throw new Error('unreachable');
+  if (day > TOTAL){
+    const next = solsticeBJ(startYear + 1);
+    // 出九后：若下一场冬至已近（≤45 天），用「未入九」口径回答更自然
+    if (next.epochDay - ed <= 45){
+      return { state: 'before', startYear: startYear + 1, daysToWinter: next.epochDay - ed,
+               solstice: next, day: 0, nine: 0, nineDay: 0 };
+    }
+    return { state: 'after', startYear, solstice: s, nextSolstice: next,
+             day, nine: 0, nineDay: 0, daysAfter: day - TOTAL, daysToNext: next.epochDay - ed };
+  }
+  return { state: 'in', startYear, solstice: s, day, nine: Math.ceil(day / NINE), nineDay: ((day - 1) % NINE) + 1 };
+}
+const CN_NUM = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+function fmtDate(dt){ return dt.y + ' 年 ' + dt.m + ' 月 ' + dt.d + ' 日'; }
+function fmtHM(h, m){ return h + ':' + String(m).padStart(2, '0'); }
+function addDays(ed, n){ return new Date((ed + n) * DAY_MS); }
+function fmtED(ed){ const d = new Date(ed * DAY_MS); return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0'); }
+
+/* ============ 九九歌 ============ */
+const SONGS = {
+  north: { name: '北方通行版', lines: [
+    { from: 1, to: 2, text: '一九二九不出手' },
+    { from: 3, to: 4, text: '三九四九冰上走' },
+    { from: 5, to: 6, text: '五九六九沿河看柳' },
+    { from: 7, to: 7, text: '七九河开' },
+    { from: 8, to: 8, text: '八九雁来' },
+    { from: 9, to: 9, text: '九九加一九，耕牛遍地走' }
+  ]},
+  sichuan: { name: '四川版', lines: [
+    { from: 1, to: 2, text: '一九二九，怀中抱手' },
+    { from: 3, to: 4, text: '三九四九，冻死猪狗' },
+    { from: 5, to: 6, text: '五九六九，沿河看柳' },
+    { from: 7, to: 9, text: '七九六十三，行人衣担单；八九七十二，猫狗卧阴地；九九八十一，庄稼老汉田中立' }
+  ]}
+};
+function lineFor(song, nine){
+  return song.lines.find(l => nine >= l.from && nine <= l.to) || null;
+}
+
+/* ============ 状态 ============ */
+let viewStartYear = null;   // 所看冬天（以冬至所在公历年计）
+let variant = 'plum';       // plum | coin
+let songKey = 'north';
+let todayED = 0, todayInfo = null;
+
+/* ============ 渲染 ============ */
+const $ = id => document.getElementById(id);
+function el(tag, attrs){ const e = document.createElement(tag); Object.assign(e, attrs || {}); return e; }
+
+function renderToday(season){
+  const big = $('big'), meta = $('meta'), chips = $('chips');
+  chips.innerHTML = ''; meta.innerHTML = '';
+  const winterLabel = (season.startYear) + '–' + (season.startYear + 1) + ' 冬';
+  if (season.state === 'before'){
+    big.innerHTML = '未入九<span class="bar"> · </span>还有 ' + season.daysToWinter + ' 天';
+    meta.textContent = winterLabel + '冬至：' + fmtDate(season.solstice) + ' ' + fmtHM(season.solstice.h, season.solstice.min) + '（北京时间）';
+    chips.appendChild(el('span', { className: 'chip hot', textContent: '❄️ 距冬至 ' + season.daysToWinter + ' 天' }));
+    chips.appendChild(el('span', { className: 'chip', textContent: '📅 冬至日 ' + fmtDate(season.solstice) }));
+    $('stripCap').textContent = '入九后这里会亮起 81 格进度。';
+    $('songHint').textContent = '先听听歌，冬至开数';
+    return;
+  }
+  if (season.state === 'after'){
+    big.innerHTML = '已出九<span class="bar"> · </span>春天已交卷';
+    meta.textContent = winterLabel + '数九已于 ' + fmtED(season.solstice.epochDay + TOTAL - 1) + ' 结束，共 ' + TOTAL + ' 天';
+    chips.appendChild(el('span', { className: 'chip', textContent: '🌱 出九 ' + season.daysAfter + ' 天了' }));
+    chips.appendChild(el('span', { className: 'chip', textContent: '❄️ 距下一个冬至 ' + season.daysToNext + ' 天' }));
+    $('stripCap').textContent = '这一冬的 81 笔已全部画满。';
+    $('songHint').textContent = '九九加一九，耕牛遍地走';
+    return;
+  }
+  const n = season.nine, nd = season.nineDay;
+  big.innerHTML = CN_NUM[n] + '九<span class="bar"> · </span>第 ' + nd + ' 天';
+  const chujiuED = season.solstice.epochDay + TOTAL - 1;
+  const remain = TOTAL - season.day;
+  meta.textContent = winterLabel + ' · 冬至 ' + fmtED(season.solstice.epochDay) + '（' + fmtHM(season.solstice.h, season.solstice.min) + '） · 第 ' + season.day + ' / ' + TOTAL + ' 天';
+  chips.appendChild(el('span', { className: 'chip hot', textContent: '⏳ 距出九还有 ' + remain + ' 天' }));
+  chips.appendChild(el('span', { className: 'chip', textContent: '🎯 出九日 ' + fmtED(chujiuED) }));
+  chips.appendChild(el('span', { className: 'chip', textContent: '❄️ 三九约 ' + fmtED(season.solstice.epochDay + 18) + ' 前后' }));
+  const strip = $('strip'); strip.innerHTML = '';
+  for (let i = 1; i <= TOTAL; i++){
+    const cell = el('i');
+    if (i < season.day) cell.className = 'on';
+    else if (i === season.day) cell.className = 'now';
+    strip.appendChild(cell);
+  }
+  $('stripCap').textContent = '数九进度：' + season.day + ' / ' + TOTAL + '（一格一天）';
+  $('songHint').textContent = '当前一句已标红';
+}
+
+function renderVerse(){
+  const song = SONGS[songKey];
+  const verse = $('verse'); verse.innerHTML = '';
+  const cur = (todayInfo && todayInfo.state === 'in' && viewStartYear === todayInfo.startYear) ? todayInfo.nine : 0;
+  song.lines.forEach(l => {
+    const ln = el('span', { className: 'ln' + (cur >= l.from && cur <= l.to ? ' cur' : ''), textContent: l.text });
+    verse.appendChild(ln);
+  });
+  $('songTabs').innerHTML = '';
+  Object.keys(SONGS).forEach(k => {
+    const b = el('button', { className: 'seg' + (k === songKey ? ' on' : ''), textContent: SONGS[k].name });
+    b.addEventListener('click', () => { songKey = k; renderVerse(); });
+    $('songTabs').appendChild(b);
+  });
+}
+
+/* ---- SVG 消寒图 ---- */
+function svgEl(tag, attrs){ const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; }
+
+function buildPlumSVG(day){ // day: 已画笔数 (0..81)
+  const svg = svgEl('svg', { viewBox: '0 0 560 560', xmlns: 'http://www.w3.org/2000/svg' });
+  svg.appendChild(svgEl('rect', { x: 0, y: 0, width: 560, height: 560, fill: '#fbf6ea', rx: 14 }));
+  const cx = 280, cy = 280, ring = 190, flowerR = 74, petal = 40;
+  // 枝干
+  const g = svgEl('g', { stroke: '#7a5a40', 'stroke-width': 5, fill: 'none', 'stroke-linecap': 'round' });
+  svg.appendChild(g);
+  const trunk = svgEl('path', { d: 'M60,520 C150,470 190,430 280,280' });
+  g.appendChild(trunk);
+  [[280,280,80,200],[280,280,480,200],[280,280,300,70]].forEach(p => {
+    const path = svgEl('path', { d: 'M' + p[0] + ',' + p[1] + ' C' + (p[0]+p[2])/2 + ',' + ((p[1]+p[3])/2 - 40) + ' ' + p[2] + ',' + p[3] });
+    g.appendChild(path);
+  });
+  let idx = 0;
+  for (let f = 0; f < 9; f++){
+    const ang = -90 + f * 40;
+    const fx = cx + ring * Math.cos(ang * RAD), fy = cy + ring * Math.sin(ang * RAD);
+    const fg = svgEl('g', {});
+    for (let p = 0; p < 9; p++){
+      const rot = p * petal;
+      const done = idx < day, isNow = idx === day;
+      const gEl = svgEl('g', { transform: 'translate(' + fx + ',' + fy + ') rotate(' + rot + ')' });
+      const pathD = 'M0,0 C-11,-16 -10,-34 0,-46 C10,-34 11,-16 0,0 Z';
+      const petalEl = svgEl('path', { d: pathD,
+        fill: done ? '#c0574f' : '#fff', stroke: done ? '#a33a31' : (isNow ? '#b03a2e' : '#d8b8a8'),
+        'stroke-width': isNow ? 2.2 : 1.2, 'stroke-dasharray': isNow ? '4 3' : 'none' });
+      gEl.appendChild(petalEl);
+      fg.appendChild(gEl);
+      idx++;
+    }
+    const flowerDone = day >= (f + 1) * 9;
+    const core = svgEl('circle', { cx: fx, cy: fy, r: 7, fill: flowerDone ? '#c9a227' : '#e9d9a8', stroke: '#c9a227', 'stroke-width': 1 });
+    fg.appendChild(core);
+    svg.appendChild(fg);
+  }
+  return svg;
+}
+function buildCoinSVG(day){
+  const svg = svgEl('svg', { viewBox: '0 0 560 560', xmlns: 'http://www.w3.org/2000/svg' });
+  svg.appendChild(svgEl('rect', { x: 0, y: 0, width: 560, height: 560, fill: '#fbf6ea', rx: 14 }));
+  const gap = 56, r = 23;
+  for (let i = 0; i < 81; i++){
+    const x = 40 + (i % 9) * gap + gap / 2, y = 40 + Math.floor(i / 9) * gap + gap / 2;
+    const done = i < day, isNow = i === day;
+    svg.appendChild(svgEl('circle', { cx: x, cy: y, r,
+      fill: done ? '#c9a227' : 'none', stroke: done ? '#8a6a3b' : (isNow ? '#b03a2e' : '#cbb98f'),
+      'stroke-width': isNow ? 2.6 : 1.4, 'stroke-dasharray': isNow ? '5 3' : 'none' }));
+    const s = r * 0.52;
+    svg.appendChild(svgEl('rect', { x: x - s / 2, y: y - s / 2, width: s, height: s,
+      fill: done ? '#fbf6ea' : 'none', stroke: done ? '#8a6a3b' : (isNow ? '#b03a2e' : '#cbb98f'),
+      'stroke-width': 1.1 }));
+  }
+  return svg;
+}
+function renderChart(){
+  const wrap = $('canvasWrap'); wrap.innerHTML = '';
+  const s = solsticeBJ(viewStartYear);
+  const dayOfSeason = todayED - s.epochDay + 1; // 相对该冬冬至的第几天（<1 = 未入九）
+  const isCurrent = viewStartYear === todayInfo.startYear;
+  const drawn = Math.min(Math.max(dayOfSeason - 1, 0), TOTAL);
+  const svg = variant === 'plum' ? buildPlumSVG(drawn) : buildCoinSVG(drawn);
+  svg.setAttribute('data-variant', variant);
+  wrap.appendChild(svg);
+  const name = variant === 'plum' ? '梅花' : '铜钱';
+  if (isCurrent && todayInfo.state === 'in'){
+    $('cap').innerHTML = '虚线是你<b>今天该描的那一笔</b>——第 ' + todayInfo.day + ' 笔（' + name + '版）。';
+  } else if (isCurrent && todayInfo.state === 'after'){
+    $('cap').innerHTML = '这个冬天 ' + TOTAL + ' 笔已全部描完。';
+  } else if (dayOfSeason >= 1){
+    $('cap').innerHTML = '回看 ' + viewStartYear + ' 冬：那天描到第 ' + drawn + ' 笔。';
+  } else {
+    $('cap').innerHTML = '这是 ' + viewStartYear + ' 冬的空白消寒图，冬至当天开始描。';
+  }
+}
+
+/* ============ 今日卡 / 复制 / 导出 ============ */
+function toast(msg){
+  const t = $('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2200);
+}
+function copyText(text, ok){
+  (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject())
+    .then(() => toast(ok || '已复制'))
+    .catch(() => {
+      const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta);
+      ta.select(); try { document.execCommand('copy'); toast(ok || '已复制'); } catch(e){ toast('复制失败，请手动选择'); }
+      ta.remove();
+    });
+}
+function cardText(){
+  const s = todayInfo;
+  const head = '【数九 · ' + fmtED(todayED) + '】';
+  if (s.state === 'in'){
+    const song = SONGS[songKey], line = lineFor(song, s.nine);
+    return head + '今天是' + CN_NUM[s.nine] + '九第 ' + s.nineDay + ' 天（数九第 ' + s.day + ' / ' + TOTAL + ' 天）。\n'
+      + '出九日：' + fmtED(s.solstice.epochDay + TOTAL - 1) + '，还有 ' + (TOTAL - s.day) + ' 天。\n'
+      + '九九歌（' + song.name + '）：\n' + song.lines.map(l => l.text).join('\n') + '\n'
+      + '当前一句：' + (line ? line.text : '') + '\n'
+      + '—— 数九消寒台 https://xiangjianan.github.io/daily-tools/shujiu-20261222/';
+  }
+  if (s.state === 'before') return head + '还没入九，距冬至还有 ' + s.daysToWinter + ' 天（' + fmtED(s.solstice.epochDay) + ' 开数）。\n—— 数九消寒台';
+  return head + '已出九 ' + s.daysAfter + ' 天，春天好。\n—— 数九消寒台';
+}
+function downloadPNG(){
+  const svg = $('canvasWrap').querySelector('svg');
+  if (!svg) return;
+  const scale = 2, W = 560 * scale;
+  const img = new Image();
+  const blob = new Blob([svg.outerHTML], { type: 'image/svg+xml;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  img.onload = () => {
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = W;
+    const ctx = cv.getContext('2d');
+    ctx.fillStyle = '#fbf6ea'; ctx.fillRect(0, 0, W, W);
+    ctx.drawImage(img, 0, 0, W, W);
+    const a = document.createElement('a');
+    a.download = 'shujiu-' + variant + '-' + viewStartYear + '.png';
+    a.href = cv.toDataURL('image/png'); a.click();
+    URL.revokeObjectURL(url); toast('PNG 已下载');
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); toast('导出失败'); };
+  img.src = url;
+}
+
+/* ============ 自检 ============ */
+function selfTest(){
+  const log = []; let pass = 0, fail = 0;
+  const eq = (name, a, b) => {
+    const ok = Object.is(a, b) || String(a) === String(b);
+    ok ? pass++ : fail++;
+    log.push((ok ? '✓' : '✗') + ' ' + name + (ok ? '' : ' | got ' + a + ', want ' + b));
+  };
+  // 冬至锚点（公开历表，北京时间日期）
+  const anchors = { 2020: '12-21', 2022: '12-22', 2023: '12-22', 2024: '12-21', 2025: '12-21', 2026: '12-22' };
+  for (const y in anchors){
+    const s = solsticeBJ(+y);
+    const got = String(s.m).padStart(2, '0') + '-' + String(s.d).padStart(2, '0');
+    eq('冬至 ' + y + ' = ' + anchors[y], got, anchors[y]);
+  }
+  // 全样本范围检查
+  let rangeOK = true;
+  for (let y = 2027; y <= 2040; y++){
+    const s = solsticeBJ(y);
+    if (s.m !== 12 || s.d < 21 || s.d > 23) rangeOK = false;
+  }
+  eq('2027–2040 冬至均落在 12/21–23', rangeOK, true);
+  // 状态机：以 2026 冬（冬至 12-22）为例
+  const w = solsticeBJ(2026);
+  eq('2026 冬至 epochDay', w.epochDay, epochDay(2026, 12, 22));
+  let s = seasonFor(epochDay(2026, 12, 1), 2026);
+  eq('12-01 未入九', s.state, 'before');
+  eq('12-01 距冬至 21 天', s.daysToWinter, 21);
+  s = seasonFor(w.epochDay, 2026);
+  eq('冬至当天 = 一九第 1 天', s.nine + '-' + s.nineDay, '1-1');
+  s = seasonFor(epochDay(2027, 1, 15), 2027);
+  eq('次年 01-15 属于 2026 冬', s.startYear, 2026);
+  eq('01-15 = 三九第 7 天', s.nine + '-' + s.nineDay, '3-7');
+  s = seasonFor(w.epochDay + 80, 2027);
+  eq('第 81 天 = 九九第 9 天', s.nine + '-' + s.nineDay, '9-9');
+  eq('出九日 = 2027-03-12', fmtED(w.epochDay + 80), '2027-03-12');
+  s = seasonFor(w.epochDay + 81, 2027);
+  eq('81 天后 = 出九后', s.state, 'after');
+  s = seasonFor(epochDay(2026, 11, 15), 2026);
+  eq('深秋 11-15 = 未入九口径', s.state + ':' + s.daysToWinter, 'before:37');
+  s = seasonFor(epochDay(2027, 3, 14), 2027);
+  eq('出九次日 = 已出九', s.state + ':' + s.daysAfter, 'after:2');
+  // 九九歌
+  eq('北方版 五九句', lineFor(SONGS.north, 5).text, '五九六九沿河看柳');
+  eq('四川版 九九句含 81', lineFor(SONGS.sichuan, 9).text.includes('九九八十一'), true);
+  // 消寒图几何
+  eq('梅花 81 瓣计数', (() => { const sv = buildPlumSVG(3); return sv.querySelectorAll('path[d^="M0,0 C-11"]').length; })(), 81);
+  eq('铜钱 81 枚计数', (() => { const sv = buildCoinSVG(5); return sv.querySelectorAll('circle').length; })(), 81);
+  eq('梅花已画 3 瓣填充', (() => { const sv = buildPlumSVG(3); return sv.querySelectorAll('path[fill="#c0574f"]').length; })(), 3);
+  const st = $('selftest');
+  st.textContent = '#selftest ' + pass + ' passed, ' + fail + ' failed\n' + log.join('\n');
+  console.log('[selftest] ' + pass + ' passed, ' + fail + ' failed');
+  if (fail) st.style.display = 'block';
+  return fail === 0;
+}
+
+/* ============ 启动 ============ */
+function init(){
+  const now = new Date();
+  todayED = epochDay(now.getFullYear(), now.getMonth() + 1, now.getDate());
+  todayInfo = seasonFor(todayED, now.getFullYear());
+  viewStartYear = todayInfo.startYear;
+
+  // 年份下拉：2020..2040 冬
+  const sel = $('yearSel');
+  for (let y = 2040; y >= 2020; y--){
+    const o = el('option', { value: y, textContent: y + '–' + (y + 1) });
+    if (y === viewStartYear) o.selected = true;
+    sel.appendChild(o);
+  }
+  sel.addEventListener('change', () => { viewStartYear = +sel.value; renderChart(); });
+
+  $('tabPlum').addEventListener('click', () => { variant = 'plum'; setTabs(); renderChart(); });
+  $('tabCoin').addEventListener('click', () => { variant = 'coin'; setTabs(); renderChart(); });
+  function setTabs(){
+    $('tabPlum').className = 'seg' + (variant === 'plum' ? ' on' : '');
+    $('tabCoin').className = 'seg' + (variant === 'coin' ? ' on' : '');
+  }
+  $('btnPrint').addEventListener('click', () => window.print());
+  $('btnPng').addEventListener('click', downloadPNG);
+  $('btnCopy').addEventListener('click', () => copyText(cardText(), '今日卡已复制'));
+
+  renderToday(todayInfo);
+  renderVerse();
+  renderChart();
+  // 打印页眉信息
+  const pt = el('div', { className: 'print-title', textContent: '数九消寒图 · ' + viewStartYear + '–' + (viewStartYear + 1) + ' 冬 · 九九八十一天' });
+  document.querySelector('main').insertBefore(pt, document.querySelector('.card'));
+  selfTest();
+  // 年份切换时同步打印标题
+  $('yearSel').addEventListener('change', () => {
+    pt.textContent = '数九消寒图 · ' + viewStartYear + '–' + (viewStartYear + 1) + ' 冬 · 九九八十一天';
+  });
+}
+init();
+</script>
+</body>
+</html>
