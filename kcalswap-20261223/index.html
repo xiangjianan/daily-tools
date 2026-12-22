@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>KCALSWAP · 卡路里换饭台 — 把汗水换算成饭菜</title>
+<meta name="description" content="选运动×时长×体重，立刻看到汗水等于几碗米饭几杯奶茶；反向也能算一杯奶茶要跑多久。纯本地零上传。">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏃</text></svg>">
+<style>
+:root{
+  --bg:#0e1116;--panel:#161b22;--panel2:#1b212b;--fg:#e6edf3;--mut:#8b949e;
+  --line:#262d38;--acc:#ffb454;--acc2:#58a6ff;--ok:#3fb950;--bad:#f85149;
+  --bar:#e3b341;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{background:var(--bg);color:var(--fg);font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif;
+padding:max(20px,env(safe-area-inset-top)) 14px max(40px,env(safe-area-inset-bottom))}
+main{max-width:760px;margin:0 auto}
+h1{font-size:21px;letter-spacing:.3px}
+h1 .en{color:var(--acc);font-variant-numeric:tabular-nums}
+.sub{color:var(--mut);font-size:13px;margin:6px 0 20px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 16px 18px;margin-bottom:16px}
+.card h2{font-size:15.5px;margin-bottom:4px}
+.card .hint{color:var(--mut);font-size:12.5px;margin-bottom:12px}
+/* 运动选择 */
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 14px}
+.act{border:1px solid var(--line);background:var(--panel2);color:var(--fg);border-radius:999px;
+padding:6px 12px;font-size:13.5px;cursor:pointer;user-select:none;-webkit-user-select:none;transition:border-color .15s,background .15s}
+.act:hover{border-color:#3d4657}
+.act.on{border-color:var(--acc);background:#2a2113;color:var(--acc)}
+/* 体重 + 时长 */
+.ctrlrow{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:12px}
+.ctrl{flex:1;min-width:150px}
+.ctrl label{display:block;font-size:12.5px;color:var(--mut);margin-bottom:5px}
+.ctrl input[type=number]{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;
+color:var(--fg);font-size:15px;padding:8px 10px;font-variant-numeric:tabular-nums}
+.ctrl input[type=number]:focus{outline:none;border-color:var(--acc2)}
+.ctrl input[type=range]{width:100%;accent-color:var(--acc)}
+.durval{font-size:13px;color:var(--acc);margin-top:2px;font-variant-numeric:tabular-nums}
+/* 大数字 */
+.bignum{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:6px 0 2px}
+.bignum .n{font-size:46px;font-weight:700;color:var(--acc);font-variant-numeric:tabular-nums;line-height:1.1}
+.bignum .u{color:var(--mut);font-size:14px}
+.bigcap{color:var(--mut);font-size:12.5px;margin-bottom:12px}
+/* 食物等价条 */
+.foodbars{display:flex;flex-direction:column;gap:8px}
+.fb{display:grid;grid-template-columns:28px 1fr auto;align-items:center;gap:8px}
+.fb .ico{font-size:18px;text-align:center}
+.fb .track{background:var(--panel2);border-radius:6px;height:20px;position:relative;overflow:hidden}
+.fb .fill{position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,#7b5210,var(--bar));border-radius:6px}
+.fb .lbl{font-size:12.5px;color:var(--mut);white-space:nowrap;font-variant-numeric:tabular-nums}
+.fb .nm{position:absolute;inset:0;display:flex;align-items:center;padding:0 8px;font-size:12px;color:#1b1503;font-weight:600;white-space:nowrap;overflow:hidden}
+.fb .nm.dark{color:var(--fg);font-weight:400}
+/* 反向食物账单 */
+.fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:8px}
+.fitem{display:flex;align-items:center;gap:6px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:7px 8px}
+.fitem .fi{font-size:17px;flex:none}
+.fitem .fn{flex:1;min-width:0;font-size:12.5px;line-height:1.35}
+.fitem .fn small{display:block;color:var(--mut);font-size:11px;font-variant-numeric:tabular-nums}
+.step{display:flex;align-items:center;gap:4px;flex:none}
+.step button{width:24px;height:24px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--fg);
+font-size:14px;cursor:pointer;line-height:1}
+.step button:hover{border-color:var(--acc)}
+.step .q{min-width:20px;text-align:center;font-size:13px;font-variant-numeric:tabular-nums;color:var(--acc)}
+.sumline{margin:12px 0 6px;font-size:14px}
+.sumline b{color:var(--acc);font-size:17px;font-variant-numeric:tabular-nums}
+.needtable{width:100%;border-collapse:collapse;margin-top:10px;font-size:13px}
+.needtable td{padding:7px 8px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+.needtable td:first-child{color:var(--mut);width:40%}
+.needtable td b{color:var(--acc2)}
+/* 场景 chips */
+.scenechips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.chip{border:1px dashed var(--line);background:transparent;color:var(--mut);border-radius:999px;
+padding:5px 11px;font-size:12.5px;cursor:pointer}
+.chip:hover{color:var(--acc);border-color:var(--acc)}
+/* 公式卡与按钮 */
+.formula{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;color:var(--mut);
+background:var(--panel2);border-radius:8px;padding:10px 12px;margin-top:12px;line-height:1.7}
+.formula b{color:var(--acc)}
+.btnrow{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.btn{border:1px solid var(--line);background:var(--panel2);color:var(--fg);border-radius:8px;padding:8px 16px;
+font-size:13.5px;cursor:pointer}
+.btn:hover{border-color:var(--acc);color:var(--acc)}
+.btn.primary{border-color:var(--acc);color:var(--acc);background:#2a2113}
+.err{color:var(--bad);font-size:13px;margin-top:10px;min-height:1.2em}
+.okline{color:var(--ok);font-size:13px;margin-top:10px}
+.disclaim{color:var(--mut);font-size:12px;line-height:1.7}
+footer{color:var(--mut);font-size:12px;margin-top:8px}
+footer a{color:var(--acc2);text-decoration:none}
+@media (max-width:480px){
+  .bignum .n{font-size:38px}
+  .fgrid{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}
+}
+</style>
+</head>
+<body>
+<main>
+<h1>🏃 KCALSWAP <span class="en">· 卡路里换饭台</span></h1>
+<p class="sub">汗水换饭菜、饭菜换汗水：运动 × 时长 × 体重 → 「0.8 碗米饭 / 0.4 杯奶茶」；反向算一杯奶茶要慢跑几分钟。全部在本机浏览器里计算，不上传任何数据。</p>
+
+<div class="card">
+  <h2>① 我动了多少 → 换成什么饭</h2>
+  <p class="hint">点选一项运动，拖动或输入时长，下面立刻摆出等价的食物清单。</p>
+  <div class="acts" id="acts"></div>
+  <div class="ctrlrow">
+    <div class="ctrl">
+      <label>体重（kg）</label>
+      <input type="number" id="weight" value="60" min="25" max="200" step="1" inputmode="decimal">
+    </div>
+    <div class="ctrl">
+      <label>运动时长（分钟）</label>
+      <input type="range" id="durRange" min="5" max="180" step="5" value="40">
+      <input type="number" id="durNum" value="40" min="0" max="600" step="5" inputmode="numeric" style="margin-top:6px">
+      <div class="durval" id="durval"></div>
+    </div>
+  </div>
+  <div class="bignum"><span class="n" id="kcalBig">0</span><span class="u">kcal 消耗</span></div>
+  <div class="bigcap" id="bigcap"></div>
+  <div class="foodbars" id="foodbars"></div>
+  <div class="err" id="err1"></div>
+  <div class="btnrow">
+    <button class="btn primary" id="copyBtn">📋 复制分享文案</button>
+  </div>
+  <div class="okline" id="okline1"></div>
+</div>
+
+<div class="card">
+  <h2>② 反过来：这顿饭要流多少汗</h2>
+  <p class="hint">点「+」把想吃的加进来，看看各运动需要多久才能「付清」。</p>
+  <div class="fgrid" id="fgrid"></div>
+  <div class="sumline" id="sumline"></div>
+  <table class="needtable" id="needtable"></table>
+  <div class="scenechips" id="scenechips"></div>
+  <div class="err" id="err2"></div>
+</div>
+
+<div class="card">
+  <h2>③ 账是怎么算的（透明公式）</h2>
+  <div class="formula">
+    运动消耗(kcal) = <b>MET</b> × 3.5 × <b>体重(kg)</b> ÷ 200 × <b>分钟</b><br>
+    例：60 kg 慢跑(8.3 MET) 40 分钟 = 8.3 × 3.5 × 60 ÷ 200 × 40 ≈ <b>348 kcal</b> ≈ 1.5 碗米饭<br>
+    MET 取自常见运动强度表（Compendium of Physical Activities 常用值），食物热量为常见份量的估算值。
+  </div>
+  <p class="disclaim" style="margin-top:10px">诚实说明：这是群体平均公式，不含个体代谢差异；食物热量按「正常做法、常规份量」估算（全糖奶茶按 500 ml、中薯条等），实际因品牌和做法而异。结果用于找感觉，不用于临床。</p>
+  <footer>本期 #101 · <a href="../">daily-tools 目录</a> · 源码 <a href="https://github.com/xiangjianan/daily-tools/tree/main/kcalswap-20261223">GitHub</a></footer>
+</div>
+</main>
+
+<script>
+'use strict';
+/* ---------- 数据 ---------- */
+var ACTS = [
+  {id:'walk',  n:'散步 4 km/h',   met:3.0},
+  {id:'fastwalk', n:'快走 5.5 km/h', met:4.3},
+  {id:'jog',   n:'慢跑 8 km/h',   met:8.3},
+  {id:'run',   n:'跑步 10 km/h',  met:9.8},
+  {id:'bike',  n:'骑车通勤 16 km/h', met:6.8},
+  {id:'swim',  n:'游泳（休闲）',   met:6.0},
+  {id:'rope',  n:'跳绳',         met:11.8},
+  {id:'stairs',n:'爬楼梯',       met:8.0},
+  {id:'dance', n:'有氧操/跳舞',    met:5.0},
+  {id:'lift',  n:'力量训练',      met:5.0},
+  {id:'badminton', n:'羽毛球',   met:5.5},
+  {id:'ball',  n:'篮球/足球（休闲）', met:7.0},
+  {id:'yoga',  n:'瑜伽/拉伸',     met:2.5},
+  {id:'house', n:'家务打扫',      met:3.3}
+];
+var FOODS = [
+  {id:'rice', ico:'🍚', n:'米饭', unit:'碗',   per:1, kcal:230, note:'一碗 200g'},
+  {id:'noodle',ico:'🍜', n:'牛肉面', unit:'碗', per:1, kcal:480, note:'一碗'},
+  {id:'dumpling',ico:'🥟', n:'猪肉饺', unit:'个', per:1, kcal:45, note:'一个'},
+  {id:'baozi', ico:'🥠', n:'肉包', unit:'个',   per:1, kcal:240, note:'一个 100g'},
+  {id:'tea',   ico:'🧋', n:'全糖奶茶', unit:'杯', per:1, kcal:500, note:'500 ml'},
+  {id:'latte', ico:'☕', n:'拿铁', unit:'杯',   per:1, kcal:190, note:'大杯全脂奶'},
+  {id:'cola',  ico:'🥤', n:'可乐', unit:'罐',   per:1, kcal:140, note:'330 ml'},
+  {id:'beer',  ico:'🍺', n:'啤酒', unit:'瓶',   per:1, kcal:215, note:'500 ml'},
+  {id:'burger',ico:'🍔', n:'汉堡', unit:'个',   per:1, kcal:550, note:'巨无霸级'},
+  {id:'fries', ico:'🍟', n:'薯条', unit:'份',   per:1, kcal:320, note:'中份'},
+  {id:'chicken',ico:'🍗', n:'炸鸡腿', unit:'只', per:1, kcal:260, note:'一只'},
+  {id:'skewer',ico:'🍢', n:'羊肉串', unit:'串', per:1, kcal:90, note:'一串 40g'},
+  {id:'hotpot',ico:'🍲', n:'火锅一顿', unit:'顿', per:1, kcal:1500, note:'人均估算'},
+  {id:'malatang',ico:'🌶️', n:'麻辣烫一碗', unit:'碗', per:1, kcal:600, note:'一碗'},
+  {id:'cake',  ico:'🍰', n:'蛋糕', unit:'块',   per:1, kcal:350, note:'一块 100g'},
+  {id:'icecream',ico:'🍦', n:'甜筒', unit:'支', per:1, kcal:200, note:'一支'},
+  {id:'chips', ico:'🥔', n:'薯片', unit:'包',   per:1, kcal:370, note:'一包 70g'},
+  {id:'cookie',ico:'🍪', n:'饼干', unit:'片',   per:1, kcal:55, note:'一片'},
+  {id:'choco', ico:'🍫', n:'巧克力', unit:'排', per:1, kcal:550, note:'一排 100g'},
+  {id:'apple', ico:'🍎', n:'苹果', unit:'个',   per:1, kcal:90, note:'一个中'},
+  {id:'yogurt',ico:'🥛', n:'加糖酸奶', unit:'杯', per:1, kcal:140, note:'一杯 200g'},
+  {id:'egg',   ico:'🥚', n:'鸡蛋', unit:'个',   per:1, kcal:75, note:'一个 50g'}
+];
+var SCENES = [
+  {t:'一杯奶茶 🧋', items:[['tea',1]]},
+  {t:'一顿火锅 🍲', items:[['hotpot',1]]},
+  {t:'烧烤十串 🍢', items:[['skewer',10]]},
+  {t:'汉堡薯条套餐 🍔', items:[['burger',1],['fries',1],['cola',1]]},
+  {t:'下午茶两块 🍰', items:[['cake',1],['icecream',1]]}
+];
+/* 需要「付清」账单的运动（选代表性 6 项） */
+var NEED_ACTS = ['jog','fastwalk','bike','rope','swim','yoga'];
+
+/* ---------- 纯函数（可测） ---------- */
+function metOf(id){
+  for (var i=0;i<ACTS.length;i++) if (ACTS[i].id===id) return ACTS[i];
+  return null;
+}
+function foodOf(id){
+  for (var i=0;i<FOODS.length;i++) if (FOODS[i].id===id) return FOODS[i];
+  return null;
+}
+/* kcal = MET × 3.5 × kg ÷ 200 × min */
+function burnKcal(met, kg, min){
+  if (!(met>0) || !(kg>0) || !(min>0)) return 0;
+  return met * 3.5 * kg / 200 * min;
+}
+/* 消耗 kcal 对应食物份数 */
+function portionsOf(kcal){
+  return FOODS.map(function(f){
+    return {food:f, cnt: kcal / f.kcal};
+  }).sort(function(a,b){ return b.cnt - a.cnt; });
+}
+/* kcal 需要某运动多少分钟 */
+function minutesNeeded(kcal, met, kg){
+  if (!(kcal>0) || !(met>0) || !(kg>0)) return 0;
+  return kcal * 200 / (met * 3.5 * kg);
+}
+function fmtN(x){
+  if (!(isFinite(x))) return '—';
+  if (x === 0) return '0';
+  if (x < 1) return (Math.round(x*100)/100).toFixed(2).replace(/0$/,'');
+  if (x < 10) return (Math.round(x*10)/10).toFixed(1).replace(/\.0$/,'');
+  return String(Math.round(x));
+}
+function fmtMin(m){
+  if (!(m>0)) return '—';
+  var r = Math.round(m);
+  if (r < 60) return r + ' 分钟';
+  var h = Math.floor(r/60), mm = r%60;
+  return h + ' 小时' + (mm ? ' ' + mm + ' 分' : '');
+}
+function clampWeight(v){
+  var n = parseFloat(v);
+  if (isNaN(n) || n <= 0) return null;
+  if (n < 25 || n > 200) return null;
+  return n;
+}
+
+/* ---------- 状态 ---------- */
+var S = {
+  act: 'jog',
+  dur: 40,
+  weight: 60,
+  q: {}            /* foodId -> quantity */
+};
+
+/* ---------- 渲染 ---------- */
+function $(id){ return document.getElementById(id); }
+
+function renderActs(){
+  var box = $('acts');
+  box.innerHTML = '';
+  ACTS.forEach(function(a){
+    var b = document.createElement('button');
+    b.className = 'act' + (a.id === S.act ? ' on' : '');
+    b.type = 'button';
+    b.textContent = a.n;
+    b.setAttribute('data-act', a.id);
+    b.onclick = function(){ S.act = a.id; renderAll(); };
+    box.appendChild(b);
+  });
+}
+function renderExercise(){
+  var kg = clampWeight($('weight').value);
+  var err = $('err1');
+  err.textContent = '';
+  var kcal = 0;
+  if (kg === null){
+    err.textContent = '体重请填 25–200 之间的数字（拿不准就填 60）。';
+  } else {
+    kcal = burnKcal(metOf(S.act).met, kg, S.dur);
+  }
+  $('kcalBig').textContent = kcal > 0 ? fmtN(kcal) : '0';
+  $('bigcap').textContent = kg !== null && S.dur > 0
+    ? metOf(S.act).n + ' ' + S.dur + ' 分钟（按 ' + kg + ' kg 算）'
+    : '填好体重和时长就能换算';
+  /* 食物条 */
+  var wrap = $('foodbars');
+  wrap.innerHTML = '';
+  if (kcal > 0){
+    var ps = portionsOf(kcal).filter(function(p){ return p.cnt >= 0.05; }).slice(0, 7);
+    var max = ps[0].cnt;
+    ps.forEach(function(p){
+      var row = document.createElement('div');
+      row.className = 'fb';
+      var pct = Math.max(6, Math.round(p.cnt / max * 100));
+      var inBar = pct > 34;
+      var ico = document.createElement('div'); ico.className='ico'; ico.textContent=p.food.ico;
+      var track = document.createElement('div'); track.className='track';
+      var fill = document.createElement('div'); fill.className='fill'; fill.style.width = pct + '%';
+      var nm = document.createElement('div'); nm.className = 'nm' + (inBar ? '' : ' dark');
+      nm.style.left = inBar ? '0' : (pct + '%');
+      nm.style.position = inBar ? 'absolute' : 'relative';
+      if (!inBar){ track.appendChild(fill); }
+      nm.textContent = p.food.n + ' × ' + fmtN(p.cnt) + ' ' + p.food.unit;
+      track.appendChild(nm);
+      var lbl = document.createElement('div'); lbl.className='lbl'; lbl.textContent = Math.round(p.cnt*p.food.kcal) + ' kcal';
+      row.appendChild(ico); row.appendChild(track); row.appendChild(lbl);
+      wrap.appendChild(row);
+    });
+  } else {
+    var tip = document.createElement('div');
+    tip.style.cssText = 'color:var(--mut);font-size:12.5px';
+    tip.textContent = '选好运动、填好时长，这里会出现「相当于几碗米饭 / 几杯奶茶」。';
+    wrap.appendChild(tip);
+  }
+}
+function renderFoods(){
+  var g = $('fgrid');
+  g.innerHTML = '';
+  FOODS.forEach(function(f){
+    var d = document.createElement('div');
+    d.className = 'fitem';
+    var q = S.q[f.id] || 0;
+    d.innerHTML = '<span class="fi">' + f.ico + '</span><span class="fn">' + f.n +
+      '<small>' + f.kcal + ' kcal · ' + f.note + '</small></span>';
+    var st = document.createElement('span'); st.className='step';
+    var minus = document.createElement('button'); minus.type='button'; minus.textContent='−';
+    var qty = document.createElement('span'); qty.className='q'; qty.textContent = q > 0 ? q : '';
+    var plus = document.createElement('button'); plus.type='button'; plus.textContent='+';
+    minus.onclick = function(){ if (S.q[f.id]){ S.q[f.id]--; if (!S.q[f.id]) delete S.q[f.id]; renderAll(); } };
+    plus.onclick = function(){ S.q[f.id] = (S.q[f.id]||0) + 1; if (S.q[f.id] > 99) S.q[f.id] = 99; renderAll(); };
+    st.appendChild(minus); st.appendChild(qty); st.appendChild(plus);
+    d.appendChild(st);
+    g.appendChild(d);
+  });
+}
+function billKcal(){
+  var sum = 0;
+  FOODS.forEach(function(f){ sum += (S.q[f.id]||0) * f.kcal; });
+  return sum;
+}
+function renderBill(){
+  var kg = clampWeight($('weight').value);
+  var kcal = billKcal();
+  var sum = $('sumline'), tb = $('needtable'), err = $('err2');
+  err.textContent = '';
+  if (kg === null){
+    err.textContent = '体重请填 25–200 之间的数字，反向换算也需要它。';
+    sum.textContent = ''; tb.innerHTML = '';
+    return;
+  }
+  if (kcal <= 0){
+    sum.textContent = '还没加食物。点上面的「+」试试，或用下面的场景按钮一键加。';
+    tb.innerHTML = '';
+    return;
+  }
+  var cnt = 0;
+  FOODS.forEach(function(f){ if (S.q[f.id]) cnt += S.q[f.id]; });
+  sum.innerHTML = '账单：' + cnt + ' 份食物，合计 <b>' + fmtN(kcal) + '</b> kcal，需要 ——';
+  tb.innerHTML = '';
+  NEED_ACTS.forEach(function(id){
+    var a = metOf(id);
+    var m = minutesNeeded(kcal, a.met, kg);
+    var tr = document.createElement('tr');
+    tr.innerHTML = '<td>' + a.n + '</td><td><b>' + fmtMin(m) + '</b></td>';
+    tb.appendChild(tr);
+  });
+}
+function renderScenes(){
+  var box = $('scenechips');
+  box.innerHTML = '';
+  SCENES.forEach(function(s){
+    var b = document.createElement('button');
+    b.className='chip'; b.type='button'; b.textContent = s.t;
+    b.onclick = function(){
+      s.items.forEach(function(it){ S.q[it[0]] = (S.q[it[0]]||0) + it[1]; });
+      renderAll();
+    };
+    box.appendChild(b);
+  });
+}
+function shareText(){
+  var kg = clampWeight($('weight').value);
+  if (kg === null || S.dur <= 0) return '';
+  var kcal = burnKcal(metOf(S.act).met, kg, S.dur);
+  var ps = portionsOf(kcal).filter(function(p){ return p.cnt >= 0.1; }).slice(0, 3);
+  var bits = ps.map(function(p){ return fmtN(p.cnt) + p.food.unit + p.food.n; }).join(' / ');
+  return '我' + metOf(S.act).n + ' ' + S.dur + ' 分钟 ≈ ' + fmtN(kcal) + ' kcal ≈ ' + bits + '（KCALSWAP 卡路里换饭台）';
+}
+function renderAll(){
+  renderActs(); renderExercise(); renderFoods(); renderBill();
+  $('durval').textContent = S.dur > 0 ? '≈ ' + fmtN(S.dur/60) + ' 小时' : '';
+}
+
+/* ---------- 交互绑定 ---------- */
+function bind(){
+  $('durRange').oninput = function(){
+    S.dur = parseInt(this.value, 10) || 0;
+    $('durNum').value = S.dur;
+    renderAll();
+  };
+  $('durNum').oninput = function(){
+    var v = parseInt(this.value, 10);
+    S.dur = isNaN(v) ? 0 : Math.max(0, Math.min(600, v));
+    if (S.dur >= 5 && S.dur <= 180) $('durRange').value = S.dur;
+    renderAll();
+  };
+  $('weight').oninput = function(){ renderAll(); };
+  $('copyBtn').onclick = function(){
+    var t = shareText();
+    var ok = $('okline1');
+    function done(){ ok.textContent = '✓ 已复制，去发群里吧'; setTimeout(function(){ ok.textContent=''; }, 2500); }
+    function fail(){ ok.textContent = '复制失败，请手动选中文案'; }
+    if (!t){ ok.textContent = '先选好运动并填好体重时长'; return; }
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(t).then(done, function(){
+        try { legacyCopy(t); done(); } catch(e){ fail(); }
+      });
+    } else {
+      try { legacyCopy(t); done(); } catch(e){ fail(); }
+    }
+  };
+}
+function legacyCopy(t){
+  var ta = document.createElement('textarea');
+  ta.value = t; ta.style.position='fixed'; ta.style.opacity='0';
+  document.body.appendChild(ta); ta.select();
+  var ok = document.execCommand('copy');
+  document.body.removeChild(ta);
+  if (!ok) throw new Error('copy failed');
+}
+
+/* ---------- 页内自测 ---------- */
+function selftest(){
+  var out = [];
+  function eq(name, a, b, tol){
+    var pass;
+    if (typeof a === 'string' || typeof b === 'string') pass = (a === b);
+    else pass = Math.abs(a - b) <= (tol || 0);
+    out.push((pass ? 'PASS' : 'FAIL') + ' ' + name + ' (got ' + a + ', want ' + b + ')');
+  }
+  /* 公式：60kg 慢跑 8.3MET 40min = 348.6 */
+  eq('burn jog 60kg40m', burnKcal(8.3, 60, 40), 348.6, 0.01);
+  eq('burn zero guard', burnKcal(8.3, 60, 0), 0);
+  eq('burn neg guard', burnKcal(8.3, -5, 40), 0);
+  /* 食物份数：348.6 kcal → 米饭 348.6/230 = 1.516 */
+  var ps = portionsOf(348.6);
+  eq('portions rice', ps.filter(function(p){return p.food.id==='rice';})[0].cnt, 1.5156, 0.001);
+  eq('portions sorted', ps[0].cnt >= ps[ps.length-1].cnt ? 1 : 0, 1);
+  /* 反向：500 kcal 奶茶 60kg 慢跑 = 500*200/(8.3*3.5*60) = 57.4min */
+  eq('minutes jog 500', minutesNeeded(500, 8.3, 60), 57.37, 0.05);
+  eq('minutes yoga 500', minutesNeeded(500, 2.5, 60), 190.48, 0.05);
+  eq('minutes zero guard', minutesNeeded(0, 8.3, 60), 0);
+  /* 往返：burn 再反解分钟应回到原时长 */
+  var b = burnKcal(11.8, 70, 30);
+  eq('roundtrip', minutesNeeded(b, 11.8, 70), 30, 0.01);
+  /* 体重边界 */
+  eq('weight low', clampWeight(20) === null ? 1 : 0, 1);
+  eq('weight high', clampWeight(300) === null ? 1 : 0, 1);
+  eq('weight ok', clampWeight('65'), 65);
+  /* 格式化 */
+  eq('fmt small', fmtN(0.785), '0.79');
+  eq('fmt one', fmtN(1.5156), '1.5');
+  eq('fmt mid', fmtN(2.3), '2.3');
+  eq('fmt big', fmtN(348.6), '349');
+  eq('fmt minute 57', fmtMin(57.37), '57 分钟');
+  eq('fmt minute 100', fmtMin(100), '1 小时 40 分');
+  /* 账单 */
+  S.q = {tea: 1};
+  eq('bill tea', billKcal(), 500);
+  S.q = {tea: 1, skewer: 10};
+  eq('bill combo', billKcal(), 1400);
+  S.q = {};
+  /* 数据完整性 */
+  eq('acts met positive', ACTS.every(function(a){return a.met>0;}) ? 1 : 0, 1);
+  eq('foods kcal positive', FOODS.every(function(f){return f.kcal>0;}) ? 1 : 0, 1);
+  var dup = {};
+  var dupBad = 0;
+  FOODS.concat(ACTS).forEach(function(x){ if (dup[x.id]) dupBad = 1; dup[x.id] = 1; });
+  eq('no dup ids', dupBad, 0);
+  var allPass = out.every(function(l){ return l.indexOf('PASS') === 0; });
+  console.log('#selftest ' + (allPass ? 'ALL PASS' : 'FAIL') + ' (' + out.length + ')');
+  out.forEach(function(l){ console.log(l); });
+  return {pass: allPass, lines: out};
+}
+window.__kcalswap_selftest = selftest;
+
+/* ---------- 启动 ---------- */
+renderScenes();
+bind();
+renderAll();
+if (location.hash.indexOf('#selftest') !== -1) selftest();
+</script>
+</body>
+</html>
