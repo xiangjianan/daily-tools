@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DUILIAN · 春联上下联裁判</title>
+<meta name="description" content="贴春联前 30 秒裁判：逐字标平仄（新韵），自动裁定上下联，示范面对大门哪边贴右。纯本地，零上传。">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧧</text></svg>">
+<style>
+:root{--bg:#0d1117;--fg:#e6edf3;--mut:#8b949e;--line:#21262d;--acc:#58a6ff;
+--ping:#3fb27f;--ze:#e0a458;--bad:#f85149;--warn:#d29922;--paper:#f7f1e3;--ink:#a51c1c;--wood:#4a2c17}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans SC",sans-serif;
+padding:max(24px,env(safe-area-inset-top)) 16px max(32px,env(safe-area-inset-bottom))}
+main{max-width:720px;margin:0 auto}
+h1{font-size:21px;letter-spacing:.5px}
+h1 i{font-style:normal;color:var(--mut);font-weight:400;font-size:14px;margin-left:8px}
+.sub{color:var(--mut);font-size:13px;margin:6px 0 20px}
+.card{background:#11161d;border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:14px}
+.card h2{font-size:14px;color:var(--mut);font-weight:600;margin-bottom:10px;letter-spacing:.3px}
+label{display:block;font-size:12.5px;color:var(--mut);margin:8px 0 4px}
+textarea,input[type=text]{width:100%;background:#0a0e14;border:1px solid var(--line);border-radius:8px;
+color:var(--fg);font:15px/1.5 inherit;padding:9px 11px;resize:vertical}
+textarea{min-height:52px}
+textarea:focus,input:focus{outline:none;border-color:var(--acc)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:480px){.row2{grid-template-columns:1fr}}
+.presets{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.chip{background:#161b22;border:1px solid var(--line);border-radius:999px;color:var(--fg);
+font-size:12.5px;padding:4px 12px;cursor:pointer;user-select:none}
+.chip:hover{border-color:var(--acc);color:var(--acc)}
+.mini{font-size:12px;color:var(--mut);margin-top:8px}
+button.swap{background:none;border:1px dashed var(--line);border-radius:8px;color:var(--mut);
+font-size:12.5px;padding:4px 10px;cursor:pointer;margin-top:10px}
+button.swap:hover{color:var(--acc);border-color:var(--acc)}
+#banner{display:none;border-radius:12px;padding:14px 16px;margin-bottom:14px;font-size:15px;line-height:1.55}
+#banner.ok{display:block;background:#12261e;border:1px solid #2ea36b}
+#banner.flip{display:block;background:#2a2313;border:1px solid var(--warn)}
+#banner.bad{display:block;background:#2d1517;border:1px solid var(--bad)}
+#banner b{font-size:16px}
+#banner .role{display:inline-block;background:#0d1117;border-radius:6px;padding:1px 8px;font-size:13px;margin:0 2px}
+/* 门 */
+#sceneWrap{display:none}
+.scene{background:linear-gradient(180deg,#1c1f26,#15171c);border:1px solid var(--line);border-radius:12px;
+padding:20px 12px 14px;text-align:center}
+.doorwall{display:inline-flex;align-items:flex-end;gap:10px;background:#2a1a10;border-radius:8px 8px 0 0;
+padding:34px 18px 0;border:1px solid #3a2517;border-bottom:none}
+.strip{writing-mode:vertical-rl;background:var(--paper);color:var(--ink);border:2px solid var(--ink);
+border-radius:4px;padding:10px 6px;font-weight:700;letter-spacing:6px;line-height:1.25;
+min-height:200px;max-height:240px;overflow:hidden}
+.strip.flip-anim{animation:flipin .5s ease}
+@keyframes flipin{0%{opacity:0;transform:translateY(8px)}100%{opacity:1;transform:none}}
+.door{width:74px;height:190px;background:var(--wood);border:3px solid #35200f;border-bottom:none;border-radius:6px 6px 0 0;
+position:relative;box-shadow:inset 0 0 0 1px #5d3a1e}
+.fu{position:absolute;top:50%;left:50%;width:34px;height:34px;background:var(--paper);color:var(--ink);
+font-weight:900;font-size:19px;line-height:34px;text-align:center;transform:translate(-50%,-50%) rotate(45deg);border-radius:3px}
+.fu span{display:block;transform:rotate(-45deg)}
+.hengpi{background:var(--paper);color:var(--ink);border:2px solid var(--ink);border-radius:4px;
+display:inline-block;padding:4px 14px;font-weight:700;letter-spacing:5px;margin-bottom:12px;font-size:16px}
+.scene .caps{display:flex;justify-content:center;gap:26px;margin-top:10px;font-size:12px;color:var(--mut)}
+.scene .caps b{color:var(--fg)}
+/* 声调色块 */
+.chipline{margin-top:10px}
+.chipline .lab{font-size:12px;color:var(--mut);margin-bottom:4px}
+.tiles{display:flex;flex-wrap:wrap;gap:5px}
+.tile{width:38px;height:44px;background:#161b22;border:1px solid var(--line);border-radius:6px;
+display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative}
+.tile .ch{font-size:19px;font-weight:700;line-height:1.2}
+.tile .tc{font-size:10px;line-height:1;margin-top:2px}
+.tile.ping{border-color:var(--ping)}.tile.ping .tc{color:var(--ping)}
+.tile.ze{border-color:var(--ze)}.tile.ze .tc{color:var(--ze)}
+.tile.neu{border-color:#555}.tile.neu .tc{color:var(--mut)}
+.tile.unk{border-style:dashed}.tile.unk .tc{color:var(--bad)}
+.tile.even .pos{position:absolute;top:1px;right:3px;font-size:9px;color:var(--acc)}
+.tile.miss{box-shadow:0 0 0 2px var(--bad)}
+/* 检查清单 */
+.chk{display:flex;gap:10px;padding:9px 0;border-top:1px solid var(--line);font-size:13.5px;line-height:1.5}
+.chk:first-child{border-top:none}
+.chk .ic{flex:0 0 20px;text-align:center;font-size:15px}
+.chk .bd b{display:block;font-size:13.5px}
+.chk .bd span{color:var(--mut);font-size:12.5px}
+.chk.pass .ic{color:var(--ping)}.chk.warn .ic{color:var(--warn)}.chk.fail .ic{color:var(--bad)}
+.honest{font-size:12.5px;color:var(--mut);line-height:1.7}
+.honest b{color:var(--fg)}
+#toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(20px);opacity:0;
+background:#1f6feb;color:#fff;border-radius:8px;padding:8px 18px;font-size:13.5px;transition:all .25s;pointer-events:none;z-index:9}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+footer{margin-top:22px;color:var(--mut);font-size:12px;line-height:1.8}
+footer a{color:var(--acc);text-decoration:none}
+#st{font-variant-numeric:tabular-nums}
+@media print{
+ body{background:#fff;color:#111}
+ .card,footer,.sub h1,#banner,.presets,button,#toast{display:none!important}
+ #sceneWrap{display:block!important}
+ .scene{border:none;background:#fff}
+ .scene .caps{color:#444}
+}
+</style>
+</head>
+<body>
+<main>
+<h1>DUILIAN<i>春联上下联裁判</i></h1>
+<p class="sub">贴春联前 30 秒裁判：逐字标平仄（普通话四声·新韵口径），自动裁定上下联，一扇门示范面对大门哪联贴右。纯本地，零上传。</p>
+
+<div class="card">
+  <h2>把两联粘进来（顺序随意，我来裁定）</h2>
+  <div class="row2">
+    <div><label for="inA">联一</label><textarea id="inA" placeholder="如：天增岁月人增寿"></textarea></div>
+    <div><label for="inB">联二</label><textarea id="inB" placeholder="如：春满乾坤福满门"></textarea></div>
+  </div>
+  <label for="inH">横批（选填）</label>
+  <input type="text" id="inH" placeholder="如：吉星高照">
+  <div class="presets" id="presets"></div>
+  <button class="swap" id="swapBtn">↑↓ 交换联一 / 联二</button>
+  <p class="mini">只比较汉字：标点、空格自动剔除；不知道贴哪边？裁判完看下面的门。</p>
+</div>
+
+<div id="banner"></div>
+
+<div id="sceneWrap">
+  <div class="scene">
+    <div id="hengBox"><span class="hengpi" id="hengText"></span></div>
+    <div class="doorwall">
+      <div class="strip" id="stripL"></div>
+      <div class="door"><div class="fu"><span>福</span></div></div>
+      <div class="strip" id="stripR"></div>
+    </div>
+    <div class="caps"><span>面对大门 · 左边贴<b id="capL">下联</b></span><span>右边贴<b id="capR">上联</b></span></div>
+  </div>
+</div>
+
+<div class="card" id="chipsCard" style="display:none">
+  <h2>逐字平仄（青＝平　赭＝仄　灰＝轻声计平　虚线＝常用字库外未计调）</h2>
+  <div id="chips"></div>
+</div>
+
+<div class="card" id="checkCard" style="display:none">
+  <h2>五道检查</h2>
+  <div id="checks"></div>
+</div>
+
+<div class="card">
+  <h2>口径与诚实声明</h2>
+  <div class="honest">
+    <b>按普通话四声判（新韵）</b>：阴平、阳平计「平」，上声、去声计「仄」，轻声计「平」。
+    不审古入声——白、竹、菊、石、独等字在平水韵里是仄、普通话里读平，本工具一律按新韵；
+    若按古韵 contest，请以《平水韵》表为准。<b>多音字按最常用读音判</b>，联中出现多音字会在报告里点名；
+    对仗（名词对名词）不判——那需要词库，本工具只管声律与贴法。
+  </div>
+</div>
+
+<footer>
+  DUILIAN · <a href="https://github.com/xiangjianan/daily-tools/tree/main/duilian-20261224">源码</a>
+  ｜每日创意小工具 <a href="../"> #102</a>｜数据：GB2312 一级 3755 字调类（mozillazg/pinyin-data，MIT）
+  ｜<span id="st"></span>
+</footer>
+</main>
+<div id="toast"></div>
+<script>
+const T1="一丁七三专丘东丝丢丫中丰丹之乌乎乒乓乖乡书争亏些交亨京亲仆今仓他仙仟伊休优伤估伸低佣佳供依侦侵修倾偏偷傀催僧僵兄充先光兜兢八公关兴兵兹兼冈军冠冤冬冰冲凄凋凶凸凹出击刀刁分刊刚初删刮刷刹削剔剖剥割劈功加勋勒勘勾包匆匈匝匡区医千升卑单危卿厅压厢叁参叉双发叔叭叮司叼吁吃君吞吨吩听吭吱吸吹呆呛呜周呵呸呻呼咕咖咨咯哀哆哈哉哎哗哟哥哩哭哮哼唆唉商啡啪喀喝喧喳喷嗡嘉嘎嘘嘶嘻嘿噎嚣因囱圈圭圾均坊坍坑坚坡坤坯垃埃基堆堤堪塌塞墒增墟墩声壹夕多天夫央夯失夸夹奔奢奸她妆妈妖妮妻姑姜姬姻姿威娇娟娠婚婴孙孜孤孵它安宗官宣宫宵家宽宾封将尊尖尸居屈屋山岿峰崔崩巍川州工巫巴巾帆师希帖帧帮幽庄应庚康庸开弓张弯归当彪彬彰征微徽心忠忧忻忽怔思恢恩恭息悄悉悠悲惊惜惺慌慷憋憎憨戈戌戚戳扎扑扒扔托扦扳批抄抒抓抛抠抡抨披押抽担拆拈拉拍拎拖拘拙招拥拨拴拼拽挑挖挝挣挥挨捉捌捎捏捐捞掀掂掇掏掐掖接推插揖揣揩揪揭搀搁搓搔搜搬搭摊摔摘摧摸撅撇撑撒撕撩播撮操擦攀支收攻敦敲敷斋斌斑斟斤斯新方施昆昌昏昔星春昭晕晰晶曰曲期朱机杀杆杉村杠杯松析枝枢枪枫枯枷柑柒柯标栓栖株根栽框桌桑桩梆梢梭梯梳棕森棵棺椒椰椿楔樟樱橇欢欣欧欺歇歌歪歼殃殊殴殷毡氛氢氨汀汁汐江污汤汪汹沏沙沟沤沧沽沾泊波泼津洲洼浆浇消涛涡淄淑淤深淹添清渊渣温湍湘湾湿溜溪滇滋滔滨滩滴漂漆漳潘澎激濒灯灰灾炊炔烃烘烟烧烯烹烽焉焦煎煞煽熄熏熙爹牲牵牺犀狙狮狰猖猜猩猪猫玻珊珍珠班瑰瓜甄甘生甥申甸番畸疆疏疙疤疮疯疵疽痈痴瘟瘩瘫登皆皋盅监盔盯相真眯睁睛督瞎瞥瞻知砂砒砖砧砰砷硅硒硝碉碑磋磕礁私秃秋科租秧积称秸稀稍稽究空穿突窗窝窟窥章端竿笆笺筋筐筛签箍箕箱篇篙粗粘粥粳精糕糙糟糠纠纤约纱纲纷绅织终经绦绷综缄缉编缨缩缸缺羌羔羞羹翁翻耕耽聪肋肌肛肝肢肤肩肮胎胚胞胳胶胸脂脱腔腥腮腰膏膘膝臃臻舒舟般舱艘艰芝芬芭芯花芳苍苏苛苞苫英茄茎茵茸荆荒荤荫莎菇菌菠菲萎萧葱蒸蓑蔫蔬蕉薛薪藩虚虱虽虾蛆蛙蛛蜂蜗蜘蝎街衣衫衰衷装褒襄襟西观规詹讥诌诗诛该诬说诸谆谦豁豌贞贪贴赃资赊超趋趴跌跟踢踪蹬蹲蹿身躬躯车轩轰轻辉输辛辜边迁迂追通逼遭遮遵邀邦邱邹郊郭郴郸都酚酣酥酸金针钉钎钞钟钢钦钧钨钩钵钻铅铱销锅锋锌锑锡锥锨锹镶间闺阉阴阶阿雍雕需霄霜霹青非靴鞍鞠鞭音须颁颗颠风飘飞餐饥香驱驹骄骚高鬃鲜鲸鳃鳖鸡鸥鸦鸭鸯鸳鸽鹃鹰黑龚龟";
+const T2="丛严临丸乏乔乘习乾于云亡亭人什仁仇仍从仑仪伏伐传伦伯伶何余佛佯侄侠侨侯俄俗俘俞倔倪值停偿僚儒儿元全兰其农冯决凉凌凝凡凭凰函凿刑刘则刨别前劫劳勃勤勺匀匣十华协卒卓南博卢即厘原厨及叠台合吉同名吟含吴吾呈员咆和咙咱咳咸哦哲唇唐唯啄啤啥啼喉嘲噶嚎嚼囊囚回团园围国图圆坛坟坪垂型垣埋城培堂塘填墙壕壬壳壶头夷夺奇奎奴如妨姚姨娃娄娘娥娱婆婪媒媳嫉嫌嫡存学孩孪孰孺宁宅完宏宜实容寅寒察寥寻尘尝尤尧尼局层屏屠屯岩峡峦峨崇崎崖巡巢帘帛席常幅幢平年床庐庞庭廉廊延廷弗弘弛弥弦弧强彝形彤彭徊徐徒得徘循德忙忱怀怜急恒恬您悬情惟惩惭惶愁愉愚慈戎成截房才扛执扬扶承抉投折抬拂拔拦拧择拳拾拿持挛挟挠挪捶捷排掘揉描提援搏搪携搽摇摩摹擂擎擒攫敌敖文斜旁旋族旗无旬时昂明昨晨晴暇曹曾朋服朝札杂权材条来杨杭杰极林枚柔柠查柴栏核格桃桅桐桓桔桥梁梅梧梨棉棋棘棚棠棱植椎椽楞楼榆榔榴槐槽樊模横橙橱檀檄檬歧残殖毋毒毗毛毫民氓氟氰求池汲汾沂沉没沦河油沿泅泉泥泽洁洋洪活流浊浑浓浮涂涎涟涤涪涯涵涸淆淋淘淫淮淳渔渝渠渤游湖源溶滁滑滦漓潍潜潭潮澄澜灵灼炉炎烛烦烷焚然煌煤熊熔熟熬燃燎爬爵爷牌牙牛牟牢犁犊犹狂狄狐狞独狭狸狼猴猾猿玄王玩玫环玲球琅琉琢琳琴琵琶琼瑚瑶璃瓢瓤瓶瓷甜甭田由男留畦畴疑疗疡疲疼疾痊痕痰瘤瘸癌白皇皑皮盂盆盈盐盒盘盟盲直眉眠睫瞄瞒瞧瞳矛石矾研砸硫硼碟碴磁磐磨磷磺祁祈神祥福离禽禾秦移程稠穴穷窑窿童竭竹笛符笼筏答筹箔箩篮篱篷簧籍粮粱糊糖糜繁红级纯纶纹绒结绝绥绳维绵绸缘缠罗罚羊羚群翔翟翱而耘耶聊聋职联肠肥肪胁胡胰能脊脐脓脖脯脾腾膊膛膜膨臀臣舆舌航舶舷船良节芍芒芜芦芹芽苔苗苹茁茅茨茫茬茶茹荚荣荧荷莆莱莲莹菊菏菩菱萄萌萍萝萤营葛葡葫葵蒙蒲蓉蓝蓬蔷薄藉藏藤蘑虞虫虹蚀蚊蚕蚜蛇蛔蛤蛮蛰蛾蜒蝇蝉蝗蝴蝶融螟螺蠕行衔衙衡袁袍袭袱裁裙裴觉言誊讹诀评识词诚询详读谁谈谋谍谐谗谜谣谩谭谰豪豺貉财责贤贫贼赎赔赢足跋踌蹄躇轮轴辐辑辕辖辙辞辰辽达迎还违连迟迢迪迭迷逃逐途逢逻逾遗遥邢邪邮邯邻郎郧酋酌酬酮酶醇醚醛钒钱钳铀铂铃铜铡铭银锄锚锣锤镭镰门闲闸闻阀阁阂阎阑防阳陀陈除陪陵陶隅隆隋随隔难雄集雌雏零雷雹霉霓霖霞靡革鞋韦韩韶顽颅颊颐频颓题颜额颧食饶馋馏馒驮驰驳驴驼骑骡骸魁魂魔鱼鳞鸣鸵鸿鹅鹏麻黄黎黔鼻齐龄龙";
+const T3="与丑且丙两主举乃久乙九乞也买乳予五井产亩享仅仔以仰仿企伍伙伞伟伪佐体你佬佰使侈侣侥侮保俩俭俯俺倘倚假偶傣储傻儡允免党典养冉冕冗写冶冷准减凛几凯剐剪剿努勇勉北匪匹午卡卤卯卵卷厂友反取口古只可史吐吕否吮启吵吻吼呕咀咋咏咬品哄响哑哪哺唬啃喇喊喘喜嗓嘱嘴嚷圃土场址坎坦坷垄垒垛垦垮埂埔堡堵塔壤奄奖女奶好妥姆始姐委姥娩娶婉婶嫂孔宇守宛宝宠审宰寝寡导小少尔尹尺尽尾屎展属屡履屿岂岗岛岭崭左巧巩己已帚幌广底府引彩影彼往很忍怂怎总恍恐恳恼恿悔悯惋惨想惹感慨懂懒我所扁手打扫扭扯扰找把抖抚抢抵抹抿拄拇拐拟拢拣拯拱拷指挡挤挺挽捂捅捆捕损捡捣捧捻掌掩掳掸揽搂搅搞摆撵擞攒攘改敏敛敞敢整斧斩旅旨早显晃晌晓晚普景暑暖曙有朗本朴朵朽李板枉枕果枣柄柏某染柬柳桨桶梗检椅椭楚楷榜槛款止此武歹死毁母每比毯氖氧水永汝汞沈沮沼法泳洒洗洱浅浦海涌涨淌港渴渺滓滚满演潦澡火灸炒炯炳点烤煮爪爽版牡犬狗狠狡猛獭玖玛理琐瓦甩甫甲疹痒痞瘪癣癸百皖皿盏省眨眼睬睹瞅瞩矢矣矩矫短矮码砍础硷碗碘碱碾磊礼祖祷禹秆秉种秒稳稿窄窘笋笔等筒简管篓米籽粉紊索紧紫纂纬纸纺纽组绑给绞统缅缆缓缕缴网罕署美羽老考者耍耪耳耸耻耿肘股肯肿胆脑脚脸腆腐腑腿膀舀舍舔舞艇苇苟苦苯茧草莽董蒋蔼蕊蕾薯藐藕藻虎虏蚁蚂蚤蛊蛹蜀蠢衍补表袄袒裸裹览角解警讨讲许讽访诅诊诡语请诽谎谨谱谴谷贬贾赌赏走赶起趾跑踊踩蹈躲躺轨转软辅辊辗辱返远选逞逮遣郝鄙酉酒醒采里野釜钮钾铁铆铝铣铰铲锁锗锦锰镁镐长闪闯闽阐阮阻陇陕陡陨险隐雅雨雪靶韭顶顷领颇颈颖饮饱饵饺饼馁馆首马驶骋骨髓鬼鲁鲤鸟黍鼎鼓鼠齿龋";
+const T4="万丈上下不世业丧个串为丽义乍乐乱事二互亚亢亥亦亮亿介仕仗付代令仲件价任份伎众会伴伺似佃但位住佑作佩例侍侗侧侩便促俊俏俐信俱倍倒候借倡倦债做健傅傈傍傲像僳僻兆克兑兔入六共具兽冀内册再冒况冻净凑凤凳刃切划列创判利到制券刺刻刽剁剂剃剑剧剩副力劝办务劣动助励劲势募勿化匠匿卉半卖卞占卧卫印却卸厄历厉厌厕厚厦厩去县又受变叙叛句另叫召右叶号叹各吊后吏向吓吝吠告呐味命咎咐咒咽哨唁唤售唱唾啮啸喂善喻嗅嗜嗣嗽器噪噬嚏四囤困固圣在地坏坐块坝坞坠垢垫域埠堑堕堰塑境墅墓墨壁士壮处备复夏外夜够大太奈奉奋奏契套奠奥妄妇妊妒妓妙妹姓娜婿媚嫁嫩孕字孝孟季孽宋宙定客室宦宪害宴宿寂寄密寇富寐寓寞寨寸对寺寿射尉尚就尿屁屉届屑屹岁岔岳岸峙峪峭峻嵌巨差巳巷币市布帅帐帕帜帝带帽幂幕干并幸幻幼庆庇序库店庙废度座庶廓廖建异弃弄弊式弟弱弹录彦役彻径待律御必忆忌志忘快念忿态怒怕怖怠性怨怪怯恃恋恕恤恨恫恰恶悍悟患悦悸悼惑惕惠惦惧惫惮惯惰愈意愤愧愿慎慑慕慢慧慰憾懈懊懦戊戍戏戒或战戮戴户扇扣扩扮扼技抑抗护报抱拌拒拓拜括拭挂按挎挚挞挫振捍换据授掉掠探掣控措掷掺揍握搐摄摈撂撞撤撬撰撼擅放政故效救教敝散敬数斗料斡斥断既日旦旧旭旱旷旺易映昧是昼晋晒晤晦智晾暂暗暮暴曝曳更曼替最月朔望木未末术杏杖杜束构架柜柞柱柿栅栈栋树栗校样桂案档梦械棍棒概榨榷橡欠次欲歉正步殆殉段殿毅毕毖毙氏气氦氮氯汇汉汕汗汛汰汽沁沃沛沥沪沫沸治泄泌泛泞泡泣注泪泰泵泻洛洞洽派测济浙浚浩浪浴浸涅涉涕涝涣润涧涩液淀淖淡淬混渍渐渗渡渭湃湛溃溅溉溢溯溺滞滤滥漏漠漫漱漾潞澈澳瀑灌灭灶灿炕炙炬炭炮炸炼炽烁烂烈烙烩烫烬热焊焕焙焰照燕燥爆爱父爸片牧物特犯状狈狱猎献率玉现珐瑞瑟瓣瓮甚用电画畅界畏畔畜略疚疟疥疫病症痉痔痘痛痢痪痹瘁瘦瘴皂皱益盎盖盗盛目盼盾看眩眶眷眺睡睦瞪瞬矗矽矿砌砚破砾硕硬确碌碍碎碧碰碳磅示社祝祟票祭祸禁禄秀秘秤秩秽税稗稚稻稼穆穗窃窍窒窖窜立竖站竞竟竣笑笨第筑策筷算箭篆篡簇簿类粒粕粟粤粪粹糯系素累絮纪纫纳纵线练细绊绍绎绕绘绚络绢绣继绩绪续绰绽绿缀缎缔缚缝缮罐罢罩罪置羡翅翌翘翠翰翼耀耐耗耙聂聘聚肃肄肆肇肉肖肚育肺肾胀胃背胖胜胯胺脆脉脏腊腋腕腹腺腻膳臂臆自臭至致臼舅舜舰舵色艳艺艾芋芥苑若茂范荐荔荡药莉莫获菜萨落著葬蒂蒜蓄蓖蓟蔑蔓蔗蔚蔡蔽蕴蘸虐虑蚌蛀蛋蜕蜜蜡蟹血衅衬袋袖袜被裂裔裕裤褂褐褥褪要覆见觅视触誉誓譬计订讣认让讫训议讯记讳讶论讼设证诈诉译试话诞诣诧诫误诱诲诵诺课调谅谊谓谚谢谤谬豆象豢豫豹貌贝负贡败账货质贩购贮贯贰贱贵贷贸费贺贿赁赂赋赐赖赘赚赛赞赠赡赣赤赦赫赴赵趁越趟趣跃距跨跪路跳践跺踏踞蹋蹦蹭躁轧载轿较辆辈辟辣辨辩辫迄迅过迈运近这进迫述迸迹退送适逆逊透递逗逛逝速造逸遁遂遇遍遏道避邑邓那邵郁郑郡部鄂配酗酝酞酪酱酵酷酿醉醋釉释重量鉴钓钙钝钠钡钥铬铸铺链锈锐错锭键锯锻镀镇镊镍镑镜镣闭问闰闷闹阅阔阜队阵附际陆陋陌降限陛院陷隘隙障隧隶雀雁雇雾震霍露霸靖静靛靠面靳鞘韧韵页项顺顾顿颂预颤饭饯饰饲饿馅馈驭驯驻驾骂骆骇验骏骗骤魄魏鲍鹊鹤鹿麓麦默";
+const T5="么了们匙卜吗吧呀呢哇啊啦嘛子的着裳";
+const AMB="一:124,七:12,上:34,不:1234,与:234,且:123,丙:34,丧:14,个:34,中:14,为:24,主:34,丽:24,么:125,之:14,乌:14,乘:24,乙:234,九:13,乞:34,也:23,乾:12,了:345,予:234,于:12,亏:12,井:34,些:14,亢:14,亥:14,亨:13,亮:24,亲:14,仅:234,仆:12,仇:12,从:24,仔:13,他:12,仙:13,令:234,以:34,们:25,仰:23,件:24,价:45,任:24,份:14,仿:23,伎:24,伏:24,休:14,众:24,优:12,伙:35,传:24,伯:234,估:14,佃:24,但:34,体:134,何:24,余:24,佛:24,作:124,佣:14,佬:23,佰:34,侗:1234,供:14,依:13,侥:23,侧:14,侯:24,侵:13,便:124,俊:14,俏:14,俞:24,信:14,俱:14,俺:34,倍:24,倒:34,倔:24,倘:23,倚:13,倡:14,倪:24,假:2345,傀:134,傅:14,傍:124,傲:24,僚:23,僧:12,儡:234,儿:25,允:23,兄:14,光:14,免:34,兑:24,兔:124,八:12,共:1234,兴:14,其:124,兹:12,冉:123,写:34,冠:14,冰:12,冲:14,冷:23,净:14,凉:24,凌:24,几:13,凿:24,分:124,切:14,划:2345,创:14,刨:24,别:24,刷:14,刹:14,刺:14,刻:14,削:14,前:23,剔:14,剖:13,剿:13,劈:13,助:24,勒:145,募:24,勺:24,勾:14,匀:124,包:12,化:14,北:34,匙:25,匪:13,医:14,华:124,卑:1234,卒:24,卓:12,单:124,南:12,卜:135,卞:24,占:14,卤:13,卵:13,卷:1234,厂:123,厄:34,压:14,厕:45,去:14,叉:1234,反:34,发:14,取:13,古:134,句:124,只:13,叭:15,可:134,台:124,叶:24,号:124,司:124,叹:34,吁:14,各:34,合:23,同:24,名:24,吐:34,吗:235,吟:234,吧:15,吨:123,吩:14,含:24,听:123,吭:124,吱:14,吴:12,吵:134,吹:14,呀:15,呆:123,呈:23,告:14,呐:45,呕:134,员:24,呛:14,呢:1235,呵:12345,呼:14,咋:1234,和:245,咎:14,咐:24,咕:15,咬:13,咯:1345,咱:235,咳:12,咸:123,咽:14,哄:134,哆:134,哇:125,哈:1234,哑:13,哗:12,哟:15,哦:24,哨:14,哩:12345,哪:2345,哮:14,哺:13,哼:15,唆:14,唇:124,唉:134,唬:1234,售:24,唯:23,啄:24,啊:12345,啡:124,啥:24,啦:15,喀:145,喇:1235,喊:134,喜:134,喝:14,喧:13,喳:15,喷:14,喻:24,嗡:13,嘎:123,嘛:25,嘲:12,嘿:14,噎:14,嚣:12,嚷:13,嚼:24,囊:12,囤:24,圈:1234,土:234,圣:14,地:45,场:23,圾:12,均:14,坊:12,坎:34,坏:124,坑:14,块:24,坯:14,坷:13,垂:24,垃:15,垛:34,垦:23,埃:14,埔:34,培:123,堕:14,堡:34,堤:123,堪:13,堵:13,塔:135,塞:14,填:234,墅:34,增:124,声:14,壳:24,处:34,夏:34,夕:14,太:14,夫:12,夯:14,失:14,头:25,夸:134,夹:12,奄:13,奇:123,奋:34,奎:23,契:24,奔:14,套:34,奠:124,奥:14,女:34,她:123,好:34,妄:24,妊:24,妓:14,妖:13,妙:34,妨:12,妮:12,妻:14,姐:134,姓:14,委:134,姚:24,姬:12,姿:14,娃:124,娜:24,娩:34,娶:13,婪:23,媒:24,子:35,宁:24,它:12,宅:24,守:34,完:12,宛:134,害:24,家:145,容:23,宿:134,察:24,寨:14,寸:34,封:13,将:14,少:34,尚:24,尹:23,尼:23,尽:34,尿:14,屈:124,屎:13,屏:1234,屯:12,屹:14,岗:13,岭:23,崎:123,嵌:34,巡:24,巢:24,巨:24,差:14,已:34,巳:34,市:24,帆:124,帖:134,帧:14,幅:12,幢:24,干:14,平:124,年:24,并:14,广:13,庄:12,庇:234,应:14,底:35,度:24,庶:14,康:14,庸:12,廖:24,异:24,弟:24,弹:24,强:234,当:14,彦:24,彭:12,往:34,待:14,得:235,忍:34,忘:24,忧:14,忱:24,怀:24,怔:14,怕:24,怜:23,怠:24,恍:13,恫:14,恶:134,恿:13,悄:134,惊:12,惟:23,惰:24,惹:34,愁:123,愉:123,意:14,感:34,慌:135,慢:24,戌:15,戎:12,戏:14,戚:14,扁:123,扇:14,才:12,扎:123,扑:14,扒:124,打:23,扔:14,扛:12,扫:34,扭:34,扮:134,扰:34,批:12,找:23,承:234,技:24,抄:134,把:234,投:24,抗:14,折:12,抡:12,抢:13,抬:12,抱:134,抵:23,抹:134,押:123,拂:24,担:134,拆:14,拈:13,拉:12345,拌:14,拍:12,拒:34,拓:24,拔:124,拖:13,拘:123,招:12,拜:24,拧:234,括:14,拱:23,拴:12,拼:14,拽:14,拾:24,指:123,挎:14,挑:12345,挟:12,挡:34,挣:14,挨:12,振:134,挺:23,捂:23,捆:23,捌:12,捍:34,捎:134,捐:12,捧:34,据:14,捶:23,捷:124,捻:13,掀:12,掇:12,掉:24,掏:12,排:234,掖:14,掘:12,掠:34,探:24,接:124,控:14,掩:34,措:24,掷:14,掸:34,掺:134,描:24,提:123,插:13,揖:12,揣:1234,揩:12,揭:124,援:24,搁:12,搂:13,搓:13,搔:14,搜:134,搞:134,搬:14,搭:14,摧:14,摩:12,摸:12,摹:12,撅:124,撇:13,撒:13,撩:1234,播:13,撮:134,撰:34,擂:124,擞:34,攒:23,攘:234,支:124,放:134,政:14,救:14,敖:24,教:14,敞:34,散:134,敦:1234,数:34,斗:34,料:24,斡:34,斯:13,方:123,施:134,旁:124,旋:24,族:234,旬:12,昂:24,昆:124,昌:14,明:24,昏:14,昔:14,映:34,春:13,昧:34,昭:14,是:24,晃:34,晕:14,智:14,暇:234,暖:13,暴:24,曲:13,更:14,曾:12,最:14,有:34,服:24,朝:12,末:45,本:13,札:24,术:24,朴:1234,机:14,杂:23,杆:134,杜:234,杠:14,杭:124,枉:23,枕:23,果:34,枝:12,枷:14,柏:234,某:23,柑:12,柜:34,柞:24,柠:234,查:12,柱:34,柴:124,栅:14,栓:124,校:134,样:24,核:124,格:124,栽:14,桃:124,桅:23,框:124,桐:124,梢:14,梧:234,梭:14,梯:12,棋:12,棍:134,棱:124,棵:13,棺:14,椅:13,椎:12,楔:14,楞:24,楷:134,概:24,榔:23,榜:1234,槛:34,槽:12,樊:24,横:124,橙:24,檀:24,次:124,款:13,歇:14,正:14,歪:13,歹:134,殖:245,殷:13,毁:34,母:23,毒:24,比:234,毛:24,氏:14,气:34,汀:14,汁:12,汗:124,池:24,汪:123,汲:12,汽:34,汾:12,沈:23,沏:14,沙:14,没:245,沤:14,沮:134,沸:24,油:24,治:24,沽:13,沾:14,沿:234,泅:12,泊:124,泛:234,泡:124,波:14,泥:234,泵:24,洋:23,洒:34,洞:24,活:12,洽:24,派:14,浅:13,浆:14,济:34,浚:24,浩:234,浪:24,浸:14,涉:24,涌:13,涎:24,涨:34,涵:24,淋:24,淌:34,淑:14,淖:14,淡:24,淫:24,淬:24,淳:123,混:1234,淹:13,添:14,清:14,渐:14,渝:12,渠:24,温:14,港:34,渴:234,湃:24,湛:1234,溅:14,溜:124,滇:12,滋:12,滑:23,漂:134,漆:14,漏:24,演:34,潘:124,潦:234,潭:234,澄:24,澎:12,澡:13,激:14,瀑:24,火:13,炎:24,炔:14,炕:14,炮:124,炸:24,焉:12,焚:24,焦:12,煎:134,煞:14,熏:14,熙:12,熬:12,燎:234,燕:14,爆:24,父:34,爽:13,片:14,牙:24,牟:24,牢:24,犹:24,狄:24,狠:23,狡:34,狼:234,猎:14,猫:12,玄:24,王:24,琅:24,瓦:34,甄:14,甚:24,甫:13,甭:24,由:12,甸:124,畏:134,留:234,番:124,畸:12,疆:14,疙:14,疵:14,疹:34,疽:13,症:14,痒:23,痕:24,痪:34,瘟:14,瘩:125,瘪:13,登:12,百:234,的:1245,皇:23,皋:12,皖:34,监:14,盒:12,盖:34,盛:24,盟:24,盯:12,相:14,盼:24,盾:34,看:14,眠:23,眯:1234,着:125,睛:13,睫:24,瞥:14,矣:23,知:14,矫:23,石:24,矽:14,研:24,砰:14,硅:14,硝:14,硫:24,硬:34,硼:12,碱:23,碴:12,磅:124,磕:13,磨:24,磷:234,磺:234,示:24,祁:23,祈:23,祖:13,神:12,票:14,禁:14,福:24,离:12,种:234,科:14,秘:24,秤:124,积:13,称:14,秸:12,移:234,稍:14,税:14,稠:24,稽:13,究:14,空:134,穿:14,窒:24,站:14,章:14,童:12,竿:134,笼:23,筋:12,筑:24,筒:234,答:12,簿:24,籍:24,粘:12,粥:14,精:124,糊:124,紊:34,累:234,红:12,纤:14,纪:34,纶:12,纹:24,经:14,结:12,绕:34,绩:14,绰:14,绷:134,综:14,缝:24,缩:14,缴:23,缺:13,罕:34,罗:12,罢:45,羡:24,羹:12,羽:34,翁:13,翘:24,耐:24,耗:24,耙:24,耳:23,耶:12,肋:14,肌:14,肖:14,肚:34,肢:14,肥:23,肩:12,肮:12,育:14,胆:23,背:14,胖:24,胜:14,胞:124,胯:34,胳:12,胶:12,能:24,脂:13,脊:23,脏:14,脖:12,脚:23,脯:23,脱:14,脾:24,腊:14,腔:14,膀:1234,膊:24,膏:14,膘:13,膛:12,膨:24,臂:45,臆:34,至:24,舌:12,舍:34,舒:14,舔:13,般:123,良:23,色:34,节:12,芋:1234,芍:24,芒:123,芦:234,芯:14,苑:14,苔:12,苞:12,苟:13,若:234,苦:34,苫:14,苹:12,茄:12,茧:23,茫:23,茸:123,草:34,荒:123,荫:14,荷:124,莆:23,莉:24,莽:23,菌:14,菏:12,菩:24,菲:134,萎:134,落:14,著:1245,葛:23,葡:24,蒙:123,蓝:25,蓬:24,蔓:24,蔡:14,蔫:14,蔬:13,蔽:14,蕉:12,薄:24,藉:24,藏:124,藐:34,藩:12,虎:34,虫:23,虹:24,虾:12,蚂:134,蚌:124,蚕:23,蛙:12,蛤:12,蛾:23,蜒:24,蜡:24,蝎:12,蝶:12,血:34,行:24,衍:23,衙:24,衣:14,衷:14,袍:24,袒:34,被:14,裂:34,裳:25,要:134,观:14,觉:24,角:234,解:34,言:24,詹:14,论:24,讽:34,识:24,语:34,说:14,读:24,调:24,谜:24,谩:24,谷:34,豁:124,豫:14,貉:24,赶:23,趁:1234,超:134,越:24,趟:124,趣:134,足:24,跋:24,跌:12,跑:23,跨:134,跳:24,踏:14,踢:12,踩:23,蹄:24,蹬:14,蹭:24,蹲:123,躇:24,躺:34,轧:24,转:34,轴:24,载:34,辟:134,辨:34,边:15,达:24,过:14,迎:24,运:34,迫:34,迭:24,迷:24,迹:14,透:14,逐:24,逗:24,通:14,逛:24,逞:23,造:14,逮:34,逾:24,遁:124,遂:24,遇:234,道:34,遗:24,遣:34,邓:14,邢:23,那:1234,邯:24,郎:24,郝:34,部:34,郭:12,郴:12,酣:14,酮:24,酿:24,醒:123,醛:24,采:34,里:35,重:24,野:34,量:24,金:14,钉:14,钢:14,钻:14,铅:12,铺:14,锯:14,镐:34,长:23,间:14,闷:14,阮:23,阻:34,阿:1345,陀:24,附:14,降:24,限:34,除:124,陶:24,隆:12,隋:1234,隔:123,障:14,难:24,雀:134,雅:123,雨:34,雷:24,需:1234,霄:14,震:14,霍:34,非:13,靡:23,靶:34,鞋:12,鞘:14,顿:24,颇:13,食:24,饮:34,馏:24,驮:24,驯:24,骨:123,骸:12,高:14,魁:234,魄:24,魏:124,鲜:13,鹿:24,麻:12,鼎:13,齐:24";
+const AMB_MAP=new Map();AMB.split(',').forEach(s=>{const[c,v]=s.split(':');AMB_MAP.set(c,v)});
+const CLASS_OF=new Map();
+[T1,T2,T3,T4,T5].forEach((str,i)=>{for(const ch of str)CLASS_OF.set(ch,String(i+1))});
+function classOf(ch){return CLASS_OF.get(ch)||'0'}
+function isHan(ch){const c=ch.codePointAt(0);return c>=0x4E00&&c<=0x9FFF}
+function pingOrZe(k){return k==='1'||k==='2'||k==='5'?'平':(k==='3'||k==='4'?'仄':'?')}
+function stripLine(s){const chars=[],removed=[];for(const ch of s){if(isHan(ch))chars.push(ch);else if(ch.trim())removed.push(ch)}return{chars,removed}}
+
+function analyze(rawA,rawB,rawH){
+  const R={errors:[],notes:[],shang:-1,heng:{chars:[],note:''}};
+  const sa=stripLine(rawA),sb=stripLine(rawB);
+  R.removed=[...new Set([...sa.removed,...sb.removed])];
+  if(sa.removed.length||sb.removed.length)R.notes.push('已剔除非汉字：'+R.removed.join(' ')+'（标点空格不计字数）');
+  R.a=sa.chars;R.b=sb.chars;
+  if(!R.a.length&&!R.b.length){R.errors.push('两联都还空着——把两联各粘进一个框。');return R}
+  if(!R.a.length||!R.b.length){R.errors.push('还有一联空着，两联都粘进来才能裁。');return R}
+  const sh=R.heng.chars=stripLine(rawH).chars;
+  if(sh.length===0&&rawH.trim())R.notes.push('横批未含汉字，已忽略。');
+  if(sh.length)R.heng.note='横批 '+sh.length+' 字。新式横批从左往右读，旧式从右往左——按家中长辈习惯定。';
+  if(sh.length>5)R.notes.push('横批常见四字，你这 '+sh.length+' 字偏长（不拦）。');
+  if(R.a.length!==R.b.length){R.errors.push('两联字数不等：联一 '+R.a.length+' 字，联二 '+R.b.length+' 字——对联首先要字数相等，请检查是否漏字。');return R}
+  const n=R.a.length;
+  R.lenNote=n===5?'五言联':n===7?'七言联':n+' 字联（非五/七言，按偶位通例检查）';
+  R.aCls=R.a.map(classOf);R.bCls=R.b.map(classOf);
+  R.aAmb=[...new Set(R.a.filter(c=>AMB_MAP.has(c)))];R.bAmb=[...new Set(R.b.filter(c=>AMB_MAP.has(c)))];
+  const unk=[...new Set([...R.a,...R.b].filter(c=>classOf(c)==='0'))];
+  if(unk.length)R.notes.push('「'+unk.join(' ')+'」不在 GB2312 一级常用字库（生僻字/异体字），未计声调。');
+  const ta=R.aCls[n-1],tb=R.bCls[n-1],pa=pingOrZe(ta),pb=pingOrZe(tb);
+  if(pa==='?'||pb==='?'){R.shang=-1;R.tailWarn='尾字声调未知，无法按仄起平收裁定。'}
+  else if(pa==='仄'&&pb==='平')R.shang=0;
+  else if(pa==='平'&&pb==='仄')R.shang=1;
+  else R.tailWarn='两联尾字同为'+pa+'，按新韵无法用「仄起平收」分上下联——可参考内容因果/时间先后自行判断。';
+  const evens=[];R.evenBad=[];
+  for(let p=2;p<=n;p+=2){evens.push(p);
+    const ka=R.aCls[p-1],kb=R.bCls[p-1];
+    if(ka==='0'||kb==='0')continue;
+    if(pingOrZe(ka)===pingOrZe(kb)&&pingOrZe(ka)!=='?')R.evenBad.push(p);}
+  R.dupPos=[];for(let i=0;i<n;i++)if(R.a[i]===R.b[i])R.dupPos.push(i+1);
+  const last3=cls=>cls.slice(-3);
+  R.sanzhe=last3(R.aCls).every(k=>pingOrZe(k)==='仄');
+  R.sanping=last3(R.bCls).every(k=>pingOrZe(k)==='平');
+  return R;
+}
+
+function verdict(R){
+  if(R.errors.length)return{cls:'bad',html:'⚠️ '+R.errors[0]};
+  const pick=i=>i===0?['联一',R.a]:['联二',R.b];
+  if(R.shang===0||R.shang===1){
+    const[sl,sText]=pick(R.shang),[xl,xText]=pick(1-R.shang);
+    return{cls:'ok',html:'🧧 裁定：<b>'+sl+'「'+sText.join('')+'」是上联</b>——面对大门，贴<span class="role">右边</span>；'+
+      '<b>'+xl+'「'+xText.join('')+'」是下联</b>，贴<span class="role">左边</span>，横批架门头。'};
+  }
+  return{cls:'flip',html:'🤔 <b>无法裁定上下联</b>：'+(R.tailWarn||'')+
+    '门上暂按你输入的顺序摆放（联一右、联二左），仅供参考。'};
+}
+
+function checkList(R){
+  if(R.errors.length)return[];
+  const n=R.a.length,items=[];
+  items.push({st:'pass',t:'字数相等',d:'两联都是 '+n+' 字。'+(R.lenNote&&R.lenNote.includes('非')?' '+R.lenNote:'')});
+  const ta=R.aCls[n-1],tb=R.bCls[n-1];
+  if(R.shang===0||R.shang===1){
+    const sT=pingOrZe(R.shang===0?ta:tb),xT=pingOrZe(R.shang===0?tb:ta);
+    items.push({st:'pass',t:'仄起平收 ✓（'+(R.shang===0?'联一':'联二')+'是上联）',
+      d:'上联尾字「'+(R.shang===0?R.a[n-1]:R.b[n-1])+'」'+sT+'，下联尾字「'+(R.shang===0?R.b[n-1]:R.a[n-1])+'」'+xT+'——符合上联收仄、下联收平。'});
+  }else items.push({st:'warn',t:'仄起平收：无法裁定',d:R.tailWarn||''});
+  if(R.evenBad.length===0)items.push({st:'pass',t:'二四六分明',d:'偶位（'+evensStr(R)+'）平仄全部相对。'});
+  else items.push({st:'warn',t:'二四六分明：'+R.evenBad.length+' 处未相对',
+    d:R.evenBad.map(p=>'第 '+p+' 字「'+R.a[p-1]+'」'+pingOrZe(R.aCls[p-1])+' vs 「'+R.b[p-1]+'」'+pingOrZe(R.bCls[p-1])).join('；')+'。口诀「一三五不论，二四六分明」——偶位失对会拗口，名家名联也偶有出格。'});
+  if(R.dupPos.length===0)items.push({st:'pass',t:'无同位重字',d:'两联同一位置没有重复用字。'});
+  else items.push({st:'fail',t:'同位重字 ×'+R.dupPos.length,
+    d:'第 '+R.dupPos.join('、')+' 字两联用了同一个字——同位重字是对联大忌（除非刻意的规则重字格）。'});
+  const t3=[];
+  if(R.sanzhe)t3.push('上联末三字连仄（三仄尾）');
+  if(R.sanping)t3.push('下联末三字连平（三平尾）');
+  if(t3.length)items.push({st:'warn',t:'三字尾：'+t3.join('、'),d:'句脚三连调读起来单调，能避则避（属加分项，不算硬伤）。'});
+  else items.push({st:'pass',t:'三字尾干净',d:'上联没有三仄尾、下联没有三平尾。'});
+  const ambs=[...new Set([...R.aAmb,...R.bAmb])];
+  if(ambs.length)items.push({st:'warn',t:'多音字 ×'+ambs.length,d:'「'+ambs.join('、')+'」是多音字，本工具按最常用读音判平仄；若你在联中取另一读音，结论可能翻转。'});
+  return items;
+}
+function evensStr(R){const s=[];for(let p=2;p<=R.a.length;p+=2)s.push(p);return s.join('、')+' 位'}
+
+function render(){
+  const R=analyze(elA.value,elB.value,elH.value);
+  state=R;
+  const bn=document.getElementById('banner');
+  if(!elA.value.trim()&&!elB.value.trim()&&!elH.value.trim()){
+    bn.style.display='none';bn.className='';
+    document.getElementById('sceneWrap').style.display='none';
+    document.getElementById('chipsCard').style.display='none';
+    document.getElementById('checkCard').style.display='none';return;
+  }
+  const v=verdict(R);bn.className=v.cls;bn.style.display='block';bn.innerHTML=v.html;
+  renderDoor(R);renderChips(R);renderChecks(R);
+}
+function renderDoor(R){
+  const w=document.getElementById('sceneWrap');w.style.display='block';
+  const undecided=!(R.shang===0||R.shang===1);
+  const sText=undecided?R.a:(R.shang===0?R.a:R.b);
+  const xText=undecided?R.b:(R.shang===0?R.b:R.a);
+  const stL=document.getElementById('stripL'),stR=document.getElementById('stripR');
+  stL.textContent=xText.join('');stR.textContent=sText.join('');
+  stL.classList.remove('flip-anim');stR.classList.remove('flip-anim');
+  void stL.offsetWidth;stL.classList.add('flip-anim');stR.classList.add('flip-anim');
+  const n=Math.max(sText.length,xText.length);
+  const fs=Math.min(22,Math.max(11,Math.floor(210/n)));
+  stL.style.fontSize=fs+'px';stR.style.fontSize=fs+'px';
+  document.getElementById('capL').textContent=undecided?'联二（未裁定）':'下联';
+  document.getElementById('capR').textContent=undecided?'联一（未裁定）':'上联';
+  const hb=document.getElementById('hengBox');
+  if(R.heng.chars.length){hb.style.display='block';document.getElementById('hengText').textContent=R.heng.chars.join('')}
+  else hb.style.display='none';
+}
+function renderChips(R){
+  const c=document.getElementById('chipsCard');c.style.display='block';
+  const host=document.getElementById('chips');host.innerHTML='';
+  const badSet=new Set(R.evenBad);
+  [['联一',R.a,R.aCls],['联二',R.b,R.bCls]].forEach(([lab,chars,cls])=>{
+    const wrap=document.createElement('div');wrap.className='chipline';
+    wrap.innerHTML='<div class="lab">'+lab+'（'+chars.length+' 字）</div>';
+    const tl=document.createElement('div');tl.className='tiles';
+    chars.forEach((ch,i)=>{
+      const k=cls[i],pz=pingOrZe(k);
+      const t=document.createElement('div');
+      t.className='tile '+(k==='0'?'unk':k==='5'?'neu':pz==='平'?'ping':'ze')+
+        ((i+1)%2===0?' even':'')+(badSet.has(i+1)?' miss':'');
+      t.innerHTML='<span class="ch">'+ch+'</span><span class="tc">'+(k==='0'?'？':k==='5'?'轻':pz)+
+        '</span>'+((i+1)%2===0?'<span class="pos">'+(i+1)+'</span>':'');
+      t.title='第 '+(i+1)+' 字 · '+(k==='0'?'字库外':k==='5'?'轻声（计平）':pz+(AMB_MAP.has(ch)?'（多音字，按常用读音）':''));
+      tl.appendChild(t);
+    });
+    wrap.appendChild(tl);host.appendChild(wrap);
+  });
+}
+function renderChecks(R){
+  const card=document.getElementById('checkCard');
+  const items=checkList(R);
+  if(!items.length){card.style.display='none';return}
+  card.style.display='block';
+  const host=document.getElementById('checks');host.innerHTML='';
+  items.forEach(it=>{
+    const ic=it.st==='pass'?'✓':it.st==='warn'?'△':'✗';
+    const d=document.createElement('div');d.className='chk '+it.st;
+    d.innerHTML='<div class="ic">'+ic+'</div><div class="bd"><b>'+it.t+'</b><span>'+it.d+'</span></div>';
+    host.appendChild(d);
+  });
+}
+
+function buildReport(R){
+  const L=[];
+  L.push('【DUILIAN 春联裁判 · 普通话新韵口径】');
+  const undecided=!(R.shang===0||R.shang===1);
+  if(undecided){L.push('上下联：无法按仄起平收裁定。'+(R.tailWarn||''));}
+  else{L.push('上联（面对大门贴右）：'+(R.shang===0?R.a:R.b).join(''));
+       L.push('下联（面对大门贴左）：'+(R.shang===0?R.b:R.a).join(''));}
+  if(R.heng.chars.length)L.push('横批：'+R.heng.chars.join('')+'（新式从左读，旧式从右读）');
+  const items=checkList(R);
+  L.push('检查：'+items.map(it=>it.t+(it.st==='pass'?'✓':it.st==='warn'?'△':'✗')).join('｜'));
+  if(R.evenBad.length)L.push('偶位失对：第 '+R.evenBad.join('、')+' 字');
+  if(R.dupPos.length)L.push('同位重字：第 '+R.dupPos.join('、')+' 字');
+  const ambs=[...new Set([...R.aAmb,...R.bAmb])];
+  if(ambs.length)L.push('多音字（按常用读音判）：'+ambs.join('、'));
+  if(R.notes.length)L.push('备注：'+R.notes.join(' '));
+  L.push('——由 DUILIAN 生成（对仗词性不判，只管声律与贴法）');
+  return L.join('\n');
+}
+function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');
+  clearTimeout(toast._h);toast._h=setTimeout(()=>t.classList.remove('show'),1600)}
+async function copyReport(){
+  if(!state||state.errors.length&&state.a.length===0){toast('先粘入两联');return}
+  const txt=buildReport(analyze(elA.value,elB.value,elH.value));
+  try{await navigator.clipboard.writeText(txt);toast('报告已复制')}catch(e){
+    const ta=document.createElement('textarea');ta.value=txt;document.body.appendChild(ta);
+    ta.select();try{document.execCommand('copy');toast('报告已复制')}catch(e2){toast('复制失败，请手动选择')}ta.remove()}
+}
+
+const elA=document.getElementById('inA'),elB=document.getElementById('inB'),elH=document.getElementById('inH');
+let state=null;
+let deb=null;
+[elA,elB,elH].forEach(el=>el.addEventListener('input',()=>{clearTimeout(deb);deb=setTimeout(render,120)}));
+document.getElementById('swapBtn').addEventListener('click',()=>{
+  const t=elA.value;elA.value=elB.value;elB.value=t;render()});
+
+const PRESETS=[
+ ['经典·贴对','天增岁月人增寿','春满乾坤福满门','吉星高照'],
+ ['名联找茬','书山有路勤为径','学海无涯苦作舟','学无止境'],
+ ['贴反演示','春满乾坤福满门','天增岁月人增寿',''],
+ ['三尾演示','院外月照树','门前花飘香',''],
+];
+const pHost=document.getElementById('presets');
+PRESETS.forEach(([lab,a,b,h])=>{
+  const c=document.createElement('button');c.className='chip';c.textContent=lab;
+  c.addEventListener('click',()=>{elA.value=a;elB.value=b;elH.value=h;render()});pHost.appendChild(c)});
+
+/*#selftest*/
+const _T=[];function eq(n,a,b){_T.push([n,Object.is(a,b),a,b])}
+function runSelftest(){
+  eq('tone 寿=4(仄)',classOf('寿'),'4');
+  eq('tone 门=2(平)',classOf('门'),'2');
+  eq('tone 未知=0',classOf('㐀'),'0');
+  eq('AMB 得 存在',AMB_MAP.has('得'),true);
+  eq('AMB 一 含1/2/4',AMB_MAP.get('一'),'124');
+  const neutral=[...T5][0];eq('T5 非空且计平',pingOrZe(classOf(neutral)),'平');
+  const st=stripLine('春满乾坤福满门。！');
+  eq('剔标点计数',st.chars.length,7);eq('剔除记录',st.removed.join(''),'。！');
+  const st2=stripLine('春满乾坤ABC福满门');
+  eq('剔字母',st2.chars.length,7);
+  const R1=analyze('天增岁月人增寿','春满乾坤福满门','吉星高照');
+  eq('经典联 shang=0',R1.shang,0);
+  eq('经典联偶位全对',R1.evenBad.length,0);
+  eq('经典联无同位重字',R1.dupPos.length,0);
+  eq('经典联三尾干净',R1.sanzhe||R1.sanping,false);
+  const R2=analyze('春满乾坤福满门','天增岁月人增寿','');
+  eq('贴反演示 shang=1',R2.shang,1);
+  const R3=analyze('春回大地千山秀','春满人间万木荣','');
+  eq('同位重字检出',R3.dupPos.join(','),'1');
+  eq('同位重字联仍裁定',R3.shang,0);
+  const R4=analyze('院外月照树','门前花飘香','');
+  eq('三仄尾检出',R4.sanzhe,true);
+  eq('三平尾检出',R4.sanping,true);
+  eq('5言偶位全对',R4.evenBad.length,0);
+  const R5=analyze('天增岁月人增寿','春满乾坤福满','');
+  eq('字数不等报错',R5.errors.length>0,true);
+  const R6=analyze('','','');
+  eq('空输入报错',R6.errors.length>0,true);
+  const R7=analyze('天增岁月人增寿','春满乾坤福满门','');
+  eq('报告含贴右',buildReport(R7).includes('贴右'),true);
+  eq('报告含检查',buildReport(R7).includes('二四六分明'),true);
+  let pass=0;_T.forEach(([n,ok])=>{if(ok)pass++;else console.error('SELFTEST FAIL',n)});
+  const line='SELFTEST '+pass+'/'+_T.length+(pass===_T.length?' ✓':' ✗');
+  document.getElementById('st').textContent=line;
+  console.log(line);
+  window.__ST={pass,total:_T.length};
+}
+window.addEventListener('error',e=>{
+  const st=document.getElementById('st');
+  if(st&&!st.textContent)st.textContent='JS ERROR: '+e.message;
+});
+runSelftest();
+render();
+
+/* 支持 URL 参数直填：?a=..&b=..&h=..（供无头走查与分享） */
+const usp=new URLSearchParams(location.search);
+if(usp.get('a')!==null){elA.value=usp.get('a');elB.value=usp.get('b')||'';elH.value=usp.get('h')||'';render()}
+if(usp.get('probe')!==null)requestAnimationFrame(()=>{requestAnimationFrame(()=>{
+  const over=document.documentElement.scrollWidth-window.innerWidth;
+  if(over>1){const st=document.getElementById('st');
+    if(st)st.textContent=' OVERFLOW scrollW='+document.documentElement.scrollWidth+' innerW='+window.innerWidth;}
+})});
+</script>
+</body>
+</html>
