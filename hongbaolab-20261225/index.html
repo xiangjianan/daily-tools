@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>HONGBAO LAB · 抢红包实验室</title>
+<meta name="description" content="现场发一包红包点开手气，再用蒙特卡洛几千轮模拟画出手气最佳概率与波动带随位置的变化——抢红包玄学，一次用数据说清。纯本地，零上传。">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧧</text></svg>">
+<style>
+:root{--bg:#160d10;--card:#1f1418;--card2:#261a1f;--line:#3a2a30;--fg:#f2e8ea;--mut:#a68f95;
+--red:#e5484d;--red2:#ff6b6e;--gold:#f5c451;--green:#4cc38a;--blue:#6cb6ff}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans SC",sans-serif;
+padding:max(20px,env(safe-area-inset-top)) 14px max(40px,env(safe-area-inset-bottom))}
+main{max-width:720px;margin:0 auto}
+h1{font-size:21px;letter-spacing:.4px}
+h1 .em{color:var(--red2)}
+.sub{color:var(--mut);font-size:13px;margin:6px 0 4px}
+h2{font-size:15.5px;margin:26px 0 10px;color:var(--gold)}
+h2 small{color:var(--mut);font-weight:400;font-size:12px;margin-left:8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 14px 16px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
+.field{flex:1;min-width:130px}
+.field label{display:block;color:var(--mut);font-size:12px;margin-bottom:4px}
+input{width:100%;background:var(--card2);border:1px solid var(--line);border-radius:10px;color:var(--fg);
+font-size:17px;padding:9px 12px;outline:none}
+input:focus{border-color:var(--gold)}
+.unit{color:var(--mut);font-size:12px;margin-top:3px}
+.btn{border:0;border-radius:10px;padding:11px 18px;font-size:15px;font-weight:600;cursor:pointer;
+background:linear-gradient(135deg,#e5484d,#c73a44);color:#fff;white-space:nowrap}
+.btn.gold{background:linear-gradient(135deg,#e8b64c,#c9962e);color:#2a1d05}
+.btn.ghost{background:var(--card2);color:var(--fg);border:1px solid var(--line);font-weight:400}
+.btn:active{transform:scale(.97)}
+.btn:disabled{opacity:.45;cursor:default}
+.err{color:var(--red2);font-size:13px;min-height:20px;margin-top:8px}
+.hint{color:var(--mut);font-size:12.5px;margin-top:6px}
+/* 信封墙 */
+#envGrid{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.env{position:relative;width:60px;height:82px;border-radius:9px;cursor:pointer;user-select:none;-webkit-user-select:none;
+background:linear-gradient(160deg,#e5484d,#a92e37);border:1px solid #f08a8d55;
+display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+transition:transform .18s ease, box-shadow .18s ease}
+.env:active{transform:scale(.94)}
+.env .seal{width:26px;height:26px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffe08a,#d9a428);
+color:#7a1c1c;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center;line-height:1}
+.env .pos{color:#ffe3e4;font-size:10px;opacity:.85}
+.env.open{background:linear-gradient(160deg,#f7e8c9,#ecd29a);border-color:#caa54e;color:#5d3a06;cursor:default}
+.env.open .seal{display:none}
+.env.open .amt{font-size:13px;font-weight:700;color:#8a1d20}
+.env.open .pos{color:#8a6d3a}
+.env.best{box-shadow:0 0 0 2px var(--gold),0 0 14px #f5c45188}
+.env.best::after{content:"👑";position:absolute;top:-9px;right:-7px;font-size:15px}
+.env.worst::after{content:"🌧️";position:absolute;top:-9px;right:-7px;font-size:14px}
+.meta{color:var(--mut);font-size:12.5px;margin-top:10px;min-height:18px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-top:12px}
+.stat{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.stat b{display:block;font-size:16px;color:var(--gold);font-variant-numeric:tabular-nums}
+.stat span{color:var(--mut);font-size:11.5px}
+/* 图表 */
+.chartBox{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:8px 4px 2px;margin-top:10px}
+.chartBox svg{width:100%;height:auto;display:block}
+.chartTitle{color:var(--mut);font-size:12px;padding:4px 10px 0}
+#findTxt{margin-top:10px;font-size:13.5px;background:var(--card2);border:1px solid var(--line);border-radius:10px;
+padding:10px 12px;white-space:pre-wrap;color:var(--fg)}
+.note{color:var(--mut);font-size:12.5px;line-height:1.7}
+.note b{color:var(--fg)}
+.copybar{margin-top:12px;display:flex;gap:10px;flex-wrap:wrap}
+.hidden{display:none!important}
+footer{margin-top:30px;color:var(--mut);font-size:12px;line-height:1.8}
+footer a{color:var(--blue);text-decoration:none}
+@media (max-width:420px){ .env{width:52px;height:72px} .env.open .amt{font-size:11.5px} h1{font-size:19px} }
+</style>
+</head>
+<body>
+<main>
+<h1>🧧 <span class="em">HONGBAO</span> LAB · 抢红包实验室</h1>
+<p class="sub">抢红包靠玄学还是靠数学？现场发一包点开手气，再用几千轮模拟把「手气最佳概率」和「波动带」按抢的位置画出来——群聊千年悬案，一次说清。全程本地计算，零上传。</p>
+
+<h2>① 现场发一包 <small>点开顺序 = 你抢的位置</small></h2>
+<div class="card">
+  <div class="row">
+    <div class="field"><label>总金额（元）</label><input id="amt" type="text" inputmode="decimal" placeholder="如 200"><div class="unit">分币精度，0.01 元起</div></div>
+    <div class="field"><label>抢的人数</label><input id="cnt" type="text" inputmode="numeric" placeholder="如 10"><div class="unit">1–100 人</div></div>
+    <button class="btn" id="sendBtn">🧧 发红包</button>
+  </div>
+  <div class="err" id="errLine"></div>
+  <div id="envGrid"></div>
+  <div class="meta" id="metaLine"></div>
+  <div class="stats hidden" id="statBox">
+    <div class="stat"><b id="stBest">—</b><span>手气最佳（👑）</span></div>
+    <div class="stat"><b id="stWorst">—</b><span>手气最惨（🌧️）</span></div>
+    <div class="stat"><b id="stAvg">—</b><span>平均每人</span></div>
+    <div class="stat"><b id="stSpan">—</b><span>极差（max−min）</span></div>
+  </div>
+  <div class="copybar">
+    <button class="btn ghost hidden" id="openAllBtn">一键全开</button>
+    <button class="btn ghost hidden" id="againBtn">再来一包</button>
+    <button class="btn gold hidden" id="copyRoundBtn">复制本轮结果</button>
+  </div>
+</div>
+
+<h2>② 模拟实验室 <small>同一金额人数，蒙特卡洛 N 轮</small></h2>
+<div class="card">
+  <div class="row">
+    <button class="btn gold" id="mcBtn">🎲 模拟 2000 轮</button>
+    <span class="hint" id="mcScope">用上面①的金额和人数；没发过包就用默认 200 元 × 10 人</span>
+  </div>
+  <div class="chartBox hidden" id="chartProbBox"><div class="chartTitle">每个位置「手气最佳」的概率（2000 轮里当过几次冠军）</div><div id="chartProb"></div></div>
+  <div class="chartBox hidden" id="chartBandBox"><div class="chartTitle">每个位置平均金额 ± 标准差（胡须越长 = 越刺激）</div><div id="chartBand"></div></div>
+  <div id="findTxt" class="hidden"></div>
+  <div class="copybar"><button class="btn gold hidden" id="copyLabBtn">复制结论卡</button></div>
+</div>
+
+<h2>③ 口径与诚实说明</h2>
+<div class="card note" id="noteBox">
+  <b>算法口径</b>：本页按流传最广的「二倍均值法」模拟——每次抢的人在「剩余金额 ÷ 剩余人数 × 2」内随机取一分到两倍均值，最后一人拿剩余全部。<b>微信真实算法未公开</b>，本工具是数学实验不是官方还原，结论仅供娱乐参考。<br>
+  <b>微信口径参考</b>：拼手气单个红包上限 200 元（特殊节日 520 元）、一包最多 100 人；本工具为方便实验放宽到 9999 元，限 100 人。<br>
+  <b>公平性口径</b>：二倍均值法下每个位置的<b>期望值相同</b>（≈ 总额 ÷ 人数），数学上不亏不赚；差别全在<b>波动</b>——想稳还是想搏，看图自己选。<br>
+  <b>隐私口径</b>：所有拆包与模拟都在你的浏览器里完成，金额人数不出本页，无任何网络请求。
+</div>
+
+<footer>HONGBAO LAB · Issue #103 of <a href="../">daily-tools</a> · 单文件 · 零依赖 · 纯本地 · 灵感：流传多年的「微信红包算法」话题（知乎「微信红包算法是怎么实现的」、掘金二倍均值法分析）与抢红包手气玄学</footer>
+</main>
+<script>
+'use strict';
+/* ---------- 常量与状态 ---------- */
+var MAX_N = 100, MAX_Y = 9999, ROUNDS = 2000;
+var cur = null;   // {cents,n,vals[],opened[],openCnt,bestIdx,worstIdx}
+var lab = null;   // {cents,n,avg[],sd[],bestProb[],rounds}
+
+function $(id){ return document.getElementById(id); }
+function fmtY(c){ return '¥' + (c/100).toFixed(2); }
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;'); }
+
+/* ---------- 解析输入 ---------- */
+function parseInputs(){
+  var aS = $('amt').value.trim(), nS = $('cnt').value.trim();
+  if(!aS && !nS) return {err:'先填一下金额和人数（如 200 元 × 10 人）'};
+  if(!aS || !nS) return {err:'金额和人数都要填'};
+  var a = Number(aS), n = Number(nS);
+  if(!isFinite(a) || !isFinite(n)) return {err:'金额和人数都得是数字'};
+  if(n < 1 || n % 1 !== 0) return {err:'人数得是正整数'};
+  if(n > MAX_N) return {err:'微信一包最多 ' + MAX_N + ' 人，本工具也只管这么多'};
+  var cents = Math.round(a * 100);
+  if(cents <= 0) return {err:'金额得大于 0（至少 0.01 元）'};
+  if(cents > MAX_Y * 100) return {err:'金额太大（上限 ' + MAX_Y + ' 元），拆成几包发更安全'};
+  if(cents < n) return {err:'每人至少 1 分钱：' + a + ' 元 × ' + n + ' 人至少要 ' + (n/100).toFixed(2) + ' 元'};
+  return {cents:cents, n:n};
+}
+
+/* ---------- 拆包核心：二倍均值法（分整数） ---------- */
+function splitBao(cents, n){
+  var rest = cents, vals = [];
+  for(var i = 0; i < n - 1; i++){
+    var mean = (rest / (n - i)) * 2;
+    var v = 1 + Math.floor(Math.random() * (mean - 1));
+    vals.push(v); rest -= v;
+  }
+  vals.push(rest);
+  return vals;
+}
+
+/* ---------- ① 现场红包 ---------- */
+function send(){
+  var p = parseInputs();
+  if(p.err){ $('errLine').textContent = p.err; return false; }
+  $('errLine').textContent = '';
+  var vals = splitBao(p.cents, p.n);
+  cur = {cents:p.cents, n:p.n, vals:vals, opened:[], openCnt:0, bestIdx:-1, worstIdx:-1};
+  for(var i = 0; i < p.n; i++) cur.opened.push(false);
+  renderGrid();
+  $('statBox').classList.add('hidden');
+  $('copyRoundBtn').classList.add('hidden');
+  $('openAllBtn').classList.remove('hidden');
+  $('againBtn').classList.remove('hidden');
+  return true;
+}
+
+function renderGrid(){
+  var g = $('envGrid'); g.innerHTML = '';
+  for(var i = 0; i < cur.n; i++){
+    var d = document.createElement('div');
+    d.className = 'env'; d.id = 'env' + i; d.dataset.i = i;
+    d.innerHTML = '<span class="seal">福</span><span class="pos">第' + (i+1) + '位</span>' + (cur.opened[i] ? '<span class="amt">' + fmtY(cur.vals[i]) + '</span>' : '');
+    if(cur.opened[i]) d.classList.add('open');
+    d.addEventListener('click', onEnvTap);
+    g.appendChild(d);
+  }
+  updMeta();
+}
+
+function onEnvTap(e){
+  var t = e.currentTarget || e.target;
+  while(t && !t.classList.contains('env')) t = t.parentElement;
+  if(!t || !cur) return;
+  openOne(Number(t.dataset.i));
+}
+
+function openOne(i){
+  if(!cur || cur.opened[i]) return;
+  cur.opened[i] = true; cur.openCnt++;
+  var d = $('env' + i);
+  d.classList.add('open');
+  d.innerHTML = '<span class="pos">第' + (i+1) + '位</span><span class="amt">' + fmtY(cur.vals[i]) + '</span>';
+  updMeta();
+  if(cur.openCnt === cur.n) finishRound();
+}
+
+function openAll(){
+  if(!cur) return;
+  for(var i = 0; i < cur.n; i++) openOne(i);
+}
+
+function finishRound(){
+  var bi = 0, wi = 0;
+  for(var i = 1; i < cur.n; i++){
+    if(cur.vals[i] > cur.vals[bi]) bi = i;
+    if(cur.vals[i] < cur.vals[wi]) wi = i;
+  }
+  cur.bestIdx = bi; cur.worstIdx = wi;
+  $('env' + bi).classList.add('best');
+  if(wi !== bi) $('env' + wi).classList.add('worst');
+  var avg = cur.cents / cur.n;
+  var sum = 0, mx = 0, mn = Infinity;
+  for(i = 0; i < cur.n; i++){ sum += cur.vals[i]; if(cur.vals[i] > mx) mx = cur.vals[i]; if(cur.vals[i] < mn) mn = cur.vals[i]; }
+  $('stBest').textContent = fmtY(cur.vals[bi]) + ' · 第' + (bi+1) + '位';
+  $('stWorst').textContent = fmtY(cur.vals[wi]) + ' · 第' + (wi+1) + '位';
+  $('stAvg').textContent = fmtY(Math.round(avg));
+  $('stSpan').textContent = fmtY(mx - mn);
+  $('statBox').classList.remove('hidden');
+  $('openAllBtn').classList.add('hidden');
+  $('copyRoundBtn').classList.remove('hidden');
+  updMeta(true);
+}
+
+function updMeta(done){
+  if(!cur) return;
+  $('metaLine').textContent = done || cur.openCnt === cur.n
+    ? '全开完毕：手气最佳👑第' + (cur.bestIdx+1) + '位，手气最惨🌧️第' + (cur.worstIdx+1) + '位——下一包换个位置试试？'
+    : '已开 ' + cur.openCnt + ' / ' + cur.n + '（点开顺序就是你抢的位置）';
+}
+
+function roundCard(){
+  if(!cur || cur.openCnt < cur.n) return '';
+  var lines = ['🧧 抢红包现场（' + (cur.cents/100).toFixed(2) + ' 元 × ' + cur.n + ' 人）'];
+  var arr = [];
+  for(var i = 0; i < cur.n; i++) arr.push('第' + (i+1) + '位 ' + (cur.vals[i]/100).toFixed(2));
+  lines.push(arr.join('，'));
+  lines.push('👑 手气最佳：第' + (cur.bestIdx+1) + '位 ' + (cur.vals[cur.bestIdx]/100).toFixed(2) + ' 元（均值 ' + (cur.cents/cur.n/100).toFixed(2) + '）');
+  lines.push('🌧️ 手气最惨：第' + (cur.worstIdx+1) + '位 ' + (cur.vals[cur.worstIdx]/100).toFixed(2) + ' 元');
+  lines.push('——来自 HONGBAO LAB 抢红包实验室');
+  return lines.join('\n');
+}
+
+/* ---------- ② 蒙特卡洛 ---------- */
+function runLab(){
+  var p = cur ? {cents:cur.cents, n:cur.n} : null;
+  if(!p){ var q = parseInputs(); if(!q.err){ p = q; } }
+  if(!p){ p = {cents:20000, n:10}; }
+  var cents = p.cents, n = p.n;
+  var cntBest = [], sum = [], sq = [], mxSeen = [], mnSeen = [], i, r, v, bi;
+  for(i = 0; i < n; i++){ cntBest.push(0); sum.push(0); sq.push(0); mxSeen.push(0); mnSeen.push(Infinity); }
+  for(r = 0; r < ROUNDS; r++){
+    v = splitBao(cents, n);
+    bi = 0;
+    for(i = 1; i < n; i++) if(v[i] > v[bi]) bi = i;
+    cntBest[bi]++;
+    for(i = 0; i < n; i++){ sum[i] += v[i]; sq[i] += v[i]*v[i]; if(v[i] > mxSeen[i]) mxSeen[i] = v[i]; if(v[i] < mnSeen[i]) mnSeen[i] = v[i]; }
+  }
+  var avg = [], sd = [], prob = [];
+  for(i = 0; i < n; i++){
+    var m = sum[i] / ROUNDS;
+    avg.push(m); sd.push(Math.sqrt(Math.max(0, sq[i]/ROUNDS - m*m)));
+    prob.push(cntBest[i] / ROUNDS);
+  }
+  lab = {cents:cents, n:n, avg:avg, sd:sd, prob:prob, rounds:ROUNDS};
+  renderCharts(); renderFindings();
+  $('chartProbBox').classList.remove('hidden');
+  $('chartBandBox').classList.remove('hidden');
+  $('findTxt').classList.remove('hidden');
+  $('copyLabBtn').classList.remove('hidden');
+  return lab;
+}
+
+function chartProbSVG(){
+  var n = lab.n, W = 640, H = 200, padL = 34, padB = 26, padT = 12;
+  var iw = W - padL - 10, ih = H - padT - padB;
+  var maxP = 0;
+  for(var i = 0; i < n; i++) if(lab.prob[i] > maxP) maxP = lab.prob[i];
+  maxP = Math.max(maxP * 1.15, 0.02);
+  var bw = Math.min(38, iw / n - 6), gap = iw / n;
+  var base = 1 / n; var s = '<svg viewBox="0 0 ' + W + ' ' + H + '" xmlns="http://www.w3.org/2000/svg" role="img">';
+  var y0 = H - padB;
+  s += '<line x1="' + padL + '" y1="' + y0 + '" x2="' + (W-8) + '" y2="' + y0 + '" stroke="#3a2a30"/>';
+  // 均匀参考线（每人 1/n）
+  var yEq = y0 - (base / maxP) * ih;
+  s += '<line x1="' + padL + '" y1="' + yEq + '" x2="' + (W-8) + '" y2="' + yEq + '" stroke="#6cb6ff" stroke-dasharray="4 4" opacity="0.7"/>';
+  s += '<text x="' + (padL-4) + '" y="' + (yEq+4) + '" fill="#6cb6ff" font-size="10" text-anchor="end">1/n</text>';
+  for(i = 0; i < n; i++){
+    var bh = Math.max(1, (lab.prob[i] / maxP) * ih);
+    var x = padL + gap * i + (gap - bw) / 2;
+    s += '<rect x="' + x + '" y="' + (y0-bh) + '" width="' + bw + '" height="' + bh + '" rx="3" fill="#f5c451"/>';
+    s += '<text x="' + (x+bw/2) + '" y="' + (y0+14) + '" fill="#a68f95" font-size="10" text-anchor="middle">' + (i+1) + '</text>';
+    s += '<text x="' + (x+bw/2) + '" y="' + (y0-bh-4) + '" fill="#f2e8ea" font-size="9.5" text-anchor="middle">' + (lab.prob[i]*100).toFixed(1) + '%</text>';
+  }
+  s += '<text x="' + (W/2) + '" y="' + (H-2) + '" fill="#a68f95" font-size="10" text-anchor="middle">抢的位置（第几位点开）</text></svg>';
+  return s;
+}
+
+function chartBandSVG(){
+  var n = lab.n, W = 640, H = 210, padL = 46, padB = 26, padT = 14;
+  var iw = W - padL - 10, ih = H - padT - padB;
+  var hi = 0;
+  for(var i = 0; i < n; i++) if(lab.avg[i] + lab.sd[i] > hi) hi = lab.avg[i] + lab.sd[i];
+  var y0 = H - padB;
+  var y = function(v){ return y0 - (v / hi) * ih; };
+  var gap = iw / n, s = '<svg viewBox="0 0 ' + W + ' ' + H + '" xmlns="http://www.w3.org/2000/svg" role="img">';
+  s += '<line x1="' + padL + '" y1="' + y0 + '" x2="' + (W-8) + '" y2="' + y0 + '" stroke="#3a2a30"/>';
+  var yAvg = y(lab.cents / n);
+  s += '<line x1="' + padL + '" y1="' + yAvg + '" x2="' + (W-8) + '" y2="' + yAvg + '" stroke="#6cb6ff" stroke-dasharray="4 4" opacity="0.7"/>';
+  s += '<text x="' + (padL-4) + '" y="' + (yAvg+4) + '" fill="#6cb6ff" font-size="10" text-anchor="end">' + (lab.cents/n/100).toFixed(2) + '</text>';
+  for(i = 0; i < n; i++){
+    var x = padL + gap * i + gap / 2;
+    s += '<line x1="' + x + '" y1="' + y(lab.avg[i]-lab.sd[i]) + '" x2="' + x + '" y2="' + y(lab.avg[i]+lab.sd[i]) + '" stroke="#e5484d" stroke-width="2.5" stroke-linecap="round"/>';
+    s += '<line x1="' + (x-5) + '" y1="' + y(lab.avg[i]) + '" x2="' + (x+5) + '" y2="' + y(lab.avg[i]) + '" stroke="#f5c451" stroke-width="2"/>';
+    s += '<text x="' + x + '" y="' + (y0+14) + '" fill="#a68f95" font-size="10" text-anchor="middle">' + (i+1) + '</text>';
+  }
+  s += '<text x="8" y="' + (padT+8) + '" fill="#a68f95" font-size="10">元</text>';
+  s += '<text x="' + (W/2) + '" y="' + (H-2) + '" fill="#a68f95" font-size="10" text-anchor="middle">抢的位置（第几位点开）</text></svg>';
+  return s;
+}
+
+function renderCharts(){
+  $('chartProb').innerHTML = chartProbSVG();
+  $('chartBand').innerHTML = chartBandSVG();
+}
+
+function renderFindings(){
+  var n = lab.n, i;
+  var bi = 0;
+  for(i = 1; i < n; i++) if(lab.prob[i] > lab.prob[bi]) bi = i;
+  var bestP = lab.prob[bi];
+  var sd1 = lab.sd[0], sdN = lab.sd[n-1];
+  var lines = [];
+  lines.push('📊 ' + (lab.cents/100).toFixed(2) + ' 元 × ' + n + ' 人，模拟 ' + lab.rounds + ' 轮：');
+  lines.push('1. 期望公平：每个位置平均都拿 ' + (lab.cents/n/100).toFixed(2) + ' 元左右，抢早抢晚数学上不亏不赚。');
+  if(sdN > sd1){
+    lines.push('2. 波动递增：第 1 位标准差 ±' + (sd1/100).toFixed(2) + ' 元 → 第 ' + n + ' 位 ±' + (sdN/100).toFixed(2) + ' 元——越晚点开越刺激，暴富和大出血都更容易发生在末位。');
+  } else {
+    lines.push('2. 本轮模拟波动分布较平（首尾标准差 ±' + (sd1/100).toFixed(2) + ' vs ±' + (sdN/100).toFixed(2) + ' 元），人数或金额太小会看不清差异。');
+  }
+  lines.push('3. 手气最佳概率最高的是第 ' + (bi+1) + ' 位（' + (bestP*100).toFixed(1) + '%，均匀基线 ' + (100/n).toFixed(1) + '%）——单轮模拟有噪声，看趋势别抠个位数。');
+  lines.push('4. 一句话结论：想稳，早点点开；想搏，压轴再上。手气玄学背后其实是「越靠后方差越大」。');
+  $('findTxt').textContent = lines.join('\n');
+}
+
+function labCard(){
+  if(!lab) return '';
+  var n = lab.n, i, bi = 0;
+  for(i = 1; i < n; i++) if(lab.prob[i] > lab.prob[bi]) bi = i;
+  var lines = ['🧧 抢红包实验室（' + (lab.cents/100).toFixed(2) + ' 元 × ' + n + ' 人 · ' + lab.rounds + ' 轮模拟）'];
+  lines.push('· 期望公平：每个位置平均 ≈ ' + (lab.cents/n/100).toFixed(2) + ' 元');
+  lines.push('· 波动递增：第 1 位 ±' + (lab.sd[0]/100).toFixed(2) + ' 元 → 第 ' + n + ' 位 ±' + (lab.sd[n-1]/100).toFixed(2) + ' 元');
+  lines.push('· 手气最佳最常落在第 ' + (bi+1) + ' 位（' + (lab.prob[bi]*100).toFixed(1) + '%，均匀基线 ' + (100/n).toFixed(1) + '%）');
+  lines.push('· 结论：想稳早点开，想搏压轴上（按二倍均值法模拟，微信真实算法未公开，仅供娱乐）');
+  lines.push('——来自 HONGBAO LAB 抢红包实验室');
+  return lines.join('\n');
+}
+
+/* ---------- 复制（clipboard 优先，execCommand 兜底） ---------- */
+function copyText(txt, btn){
+  var done = function(){
+    if(btn){ var t = btn.textContent; btn.textContent = '✓ 已复制'; setTimeout(function(){ btn.textContent = t; }, 1400); }
+  };
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(txt).then(done, function(){ fallbackCopy(txt); done(); });
+  } else { fallbackCopy(txt); done(); }
+}
+function fallbackCopy(txt){
+  var ta = document.createElement('textarea');
+  ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  try{ document.execCommand('copy'); }catch(e){}
+  document.body.removeChild(ta);
+}
+
+/* ---------- 启动与接线 ---------- */
+function wire(){
+  $('sendBtn').addEventListener('click', send);
+  $('openAllBtn').addEventListener('click', openAll);
+  $('againBtn').addEventListener('click', send);
+  $('mcBtn').addEventListener('click', runLab);
+  $('copyRoundBtn').addEventListener('click', function(){ var c = roundCard(); if(c) copyText(c, $('copyRoundBtn')); });
+  $('copyLabBtn').addEventListener('click', function(){ var c = labCard(); if(c) copyText(c, $('copyLabBtn')); });
+}
+function prefillFromURL(){
+  try{
+    var q = new URLSearchParams(location.search);
+    var a = q.get('a'), n = q.get('n');
+    if(a) $('amt').value = a;
+    if(n) $('cnt').value = n;
+    if(a && n){ if(send()){ /* 直填合法即发一包，方便分享直达现场 */ } }
+  }catch(e){}
+}
+wire();
+prefillFromURL();
+
+/* ---------- 内置自测（仅 #selftest 哈希触发，同步 IIFE） ---------- */
+if(location.hash === '#selftest'){ (function(){
+  var out = [], fail = 0;
+  function A(name, cond){ out.push((cond ? 'PASS' : 'FAIL') + ':' + name); if(!cond) fail++; }
+  function eqS(name, got, want){ out.push((got === want ? 'PASS' : 'FAIL') + ':' + name); if(got !== want) fail++; }
+  function setV(id, v){ $(id).value = v; $(id).dispatchEvent(new Event('input')); }
+  try{
+    setV('amt',''); setV('cnt','');
+    A('empty-hint', $('errLine').textContent === '' );
+    A('send-empty-blocked', send() === false && $('errLine').textContent.indexOf('填') >= 0);
+    setV('amt','-5'); setV('cnt','10');
+    A('neg-blocked', send() === false && $('errLine').textContent.indexOf('大于') >= 0);
+    setV('amt','0.05');
+    A('too-small-blocked', send() === false && $('errLine').textContent.indexOf('至少') >= 0);
+    setV('amt','200'); setV('cnt','101');
+    A('overcrowd-blocked', send() === false && $('errLine').textContent.indexOf('100') >= 0);
+    setV('cnt','1'); setV('amt','0.01');
+    A('n1-ok', send() === true && cur.n === 1 && cur.vals.length === 1 && cur.vals[0] === 1);
+    openAll();
+    eqS('n1-stat', $('stBest').textContent, '¥0.01 · 第1位');
+    setV('amt','200'); setV('cnt','10');
+    A('send-ok', send() === true && $('envGrid').children.length === 10);
+    var sum = 0, minV = Infinity;
+    for(var i = 0; i < cur.vals.length; i++){ sum += cur.vals[i]; if(cur.vals[i] < minV) minV = cur.vals[i]; }
+    A('sum-conserved', sum === 20000);
+    openAll();
+    A('all-opened', cur.openCnt === 10);
+    A('stamp-best', $('env' + cur.bestIdx).classList.contains('best'));
+    A('stats-visible', !$('statBox').classList.contains('hidden') && $('stBest').textContent.indexOf('¥') === 0);
+    A('round-card', roundCard().indexOf('手气最佳') >= 0);
+    var labR = runLab();
+    A('lab-ran', labR.n === 10 && labR.rounds === ROUNDS);
+    A('lab-charts', $('chartProb').innerHTML.indexOf('<svg') >= 0 && $('chartBand').innerHTML.indexOf('<svg') >= 0);
+    var probSum = 0; for(i = 0; i < labR.prob.length; i++) probSum += labR.prob[i];
+    A('prob-sum-1', Math.abs(probSum - 1) < 0.01);
+    var avgSum = 0; for(i = 0; i < labR.avg.length; i++) avgSum += labR.avg[i];
+    A('avg-mean-eq', Math.abs(avgSum / 10 - 2000) < 40);   // 均值之和≈总额
+    A('sd-last-gt-first', labR.sd[9] > labR.sd[0]);
+    A('findings', $('findTxt').textContent.indexOf('期望公平') >= 0);
+    A('lab-card', labCard().indexOf('波动递增') >= 0 || labCard().indexOf('波动') >= 0);
+    A('copy-no-throw', (function(){ try{ copyText('x', $('copyLabBtn')); return true; }catch(e){ return false; } })());
+    A('parse-url', (function(){ try{ var q = new URLSearchParams('?a=88&n=6'); return q.get('a') === '88'; }catch(e){ return false; } })());
+  }catch(e){ out.push('EXC:' + e.message); fail++; }
+  var el = document.createElement('div');
+  el.id = 'stResult';
+  el.textContent = (fail === 0 ? 'ST-ALL-PASS ' : 'ST-FAIL ' + fail + ' ') + out.join(' | ');
+  document.body.appendChild(el);
+  document.title = fail === 0 ? 'ST-ALL-PASS' : 'ST-FAIL';
+})(); }
+</script>
+</body>
+</html>
