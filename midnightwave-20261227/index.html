@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MIDNIGHTWAVE · 全球跨年接力图</title>
+<meta name="description" content="新年不是一瞬间到来的：它沿 38 个时区横扫地球约 26 小时。看接力棒现在传到哪，下一棒还有多久，用时间轴拖动模拟任意时刻。纯本地计算，零联网。">
+<style>
+  :root {
+    --bg0: #070b1e; --bg1: #111638; --bg2: #1a2050;
+    --ink: #e8ecff; --dim: #8b93b8; --faint: #5a628c;
+    --gold: #ffd166; --gold-dim: #a8863a; --lit: #2a2410;
+    --line: #2a3161; --card: #161d45;
+    --accent: #7aa2ff;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: linear-gradient(180deg, var(--bg0), var(--bg1) 60%, var(--bg0)); color: var(--ink); font-family: system-ui, -apple-system, "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif; }
+  body { min-height: 100vh; padding: 14px clamp(10px, 3vw, 28px) 60px; }
+  header { max-width: 1080px; margin: 0 auto 14px; }
+  h1 { font-size: clamp(1.15rem, 3vw, 1.6rem); letter-spacing: .12em; color: var(--gold); }
+  h1 small { color: var(--dim); font-size: .62em; letter-spacing: .05em; font-weight: 400; margin-left: .6em; }
+  .tagline { color: var(--dim); font-size: .85rem; margin-top: 4px; line-height: 1.5; }
+
+  .status-card { max-width: 1080px; margin: 10px auto 14px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
+  .status-main { display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: baseline; }
+  .big { font-size: clamp(1.5rem, 5vw, 2.3rem); font-weight: 700; color: var(--gold); }
+  .big .u { font-size: .5em; color: var(--dim); font-weight: 400; }
+  .big.year2026 { color: var(--dim); }
+  .countdown { font-variant-numeric: tabular-nums; font-size: clamp(1.05rem, 3.4vw, 1.5rem); font-weight: 700; letter-spacing: .04em; }
+  .countdown-label { color: var(--dim); font-size: .78rem; margin-bottom: 2px; }
+  .next-row { margin-top: 10px; color: var(--dim); font-size: .9rem; line-height: 1.6; }
+  .next-row b { color: var(--ink); font-weight: 600; }
+  .mine { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; }
+  .mine .cd { color: var(--accent); font-weight: 700; font-variant-numeric: tabular-nums; }
+  .chip { display: inline-block; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--dim); font-size: .8rem; }
+  .chip.me { border-color: var(--accent); color: var(--accent); }
+
+  .controls { max-width: 1080px; margin: 0 auto 10px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .controls input[type=range] { flex: 1 1 240px; accent-color: var(--gold); min-height: 28px; }
+  .btn { background: var(--bg2); border: 1px solid var(--line); color: var(--ink); border-radius: 10px; padding: 8px 14px; font-size: .85rem; cursor: pointer; }
+  .btn:hover { border-color: var(--gold-dim); }
+  .btn.primary { background: var(--lit); border-color: var(--gold-dim); color: var(--gold); }
+  .sim-note { color: var(--gold); font-size: .8rem; display: none; }
+  .sim-note.on { display: inline; }
+
+  .wave-wrap { max-width: 1080px; margin: 0 auto 16px; }
+  canvas#wave { width: 100%; height: 118px; display: block; background: var(--card); border: 1px solid var(--line); border-radius: 12px; touch-action: pan-y; cursor: crosshair; }
+
+  .legend { max-width: 1080px; margin: 0 auto 8px; color: var(--faint); font-size: .78rem; display: flex; gap: 16px; flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+
+  .lanes { max-width: 1080px; margin: 0 auto; }
+  .lane { display: flex; align-items: center; gap: 12px; padding: 9px 14px; border: 1px solid var(--line); border-radius: 12px; margin-bottom: 8px; background: var(--card); transition: border-color .3s, background .3s; position: relative; overflow: hidden; }
+  .lane.lit { background: linear-gradient(90deg, rgba(255,209,102,.13), var(--card) 55%); border-color: rgba(255,209,102,.45); }
+  .lane.lit::before { content: "2027"; position: absolute; right: -6px; top: -12px; font-size: 3.4rem; font-weight: 800; color: rgba(255,209,102,.07); letter-spacing: -.02em; pointer-events: none; }
+  .lane.batting { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold), 0 0 18px rgba(255,209,102,.25); }
+  .lane.mine-lane { outline: 1px dashed var(--accent); outline-offset: 2px; }
+  .offchip { flex: 0 0 auto; min-width: 64px; text-align: center; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .95rem; font-weight: 700; color: var(--dim); background: var(--bg2); border-radius: 8px; padding: 6px 4px; }
+  .lane.lit .offchip { color: var(--gold); }
+  .cities { flex: 1 1 auto; font-size: .88rem; line-height: 1.7; min-width: 0; }
+  .city { margin-right: 12px; white-space: nowrap; display: inline-block; }
+  .city .flag { margin-right: 3px; }
+  .city .c-name { color: var(--ink); }
+  .lane.lit .city .c-name { color: var(--ink); }
+  .meta { flex: 0 0 auto; text-align: right; font-size: .74rem; color: var(--faint); line-height: 1.5; min-width: 108px; }
+  .meta .st { font-weight: 700; font-size: .8rem; }
+  .lane.lit .meta .st { color: var(--gold); }
+  .meta .st.y26 { color: var(--dim); }
+  .quirk { color: var(--gold-dim); font-size: .72rem; }
+
+  footer { max-width: 1080px; margin: 26px auto 0; color: var(--faint); font-size: .78rem; line-height: 1.8; }
+  footer code { color: var(--dim); }
+  .toast { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%) translateY(80px); background: var(--lit); color: var(--gold); border: 1px solid var(--gold-dim); padding: 10px 22px; border-radius: 999px; font-size: .88rem; opacity: 0; transition: all .35s; pointer-events: none; z-index: 9; }
+  .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+  @media (max-width: 640px) {
+    .lane { flex-wrap: wrap; gap: 6px 10px; }
+    .meta { text-align: left; min-width: 0; flex-basis: 100%; display: flex; gap: 14px; }
+    .offchip { min-width: 56px; padding: 4px; font-size: .85rem; }
+    .cities { font-size: .84rem; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>MIDNIGHTWAVE <small>全球跨年接力图</small></h1>
+  <div class="tagline">新年不是一瞬间到来的——它沿地球 38 个时区接力横扫约 26 小时。基里巴斯的第一棒到贝克岛的最后一棒，看接力棒此刻传到谁手上。</div>
+</header>
+
+<div class="status-card">
+  <div class="status-main">
+    <div>
+      <div class="countdown-label">此刻全球跨年进度</div>
+      <div class="big" id="progress">—</div>
+    </div>
+    <div>
+      <div class="countdown-label" id="next-label">下一棒倒计时</div>
+      <div class="countdown" id="next-cd">—</div>
+    </div>
+  </div>
+  <div class="next-row" id="next-row">计算中…</div>
+  <div class="mine">
+    <span class="chip me" id="mine-tz">—</span>
+    <span>我的跨年倒计时 <b class="cd" id="mine-cd">—</b></span>
+    <span id="mine-extra" style="color:var(--faint);font-size:.8rem;"></span>
+  </div>
+</div>
+
+<div class="controls">
+  <input type="range" id="scrub" min="0" max="1000" value="1000" aria-label="时间轴拖动">
+  <button class="btn" id="btn-now">↩ 回到现在</button>
+  <button class="btn primary" id="btn-copy">📋 复制接力战报</button>
+  <span class="sim-note" id="sim-note">⏩ 模拟时刻（拖动滑块或点小地图）</span>
+</div>
+
+<div class="wave-wrap"><canvas id="wave"></canvas></div>
+<div class="legend">
+  <span><i style="background:var(--gold)"></i>已进入新年的时区</span>
+  <span><i style="background:var(--faint)"></i>还在旧年</span>
+  <span><i style="background:none;border:2px solid var(--accent);width:2px;border-radius:0;height:12px"></i>现在线</span>
+  <span>点击小地图任意位置可"穿越"到那个时刻</span>
+</div>
+
+<div class="lanes" id="lanes"></div>
+
+<footer id="foot">
+  <div>· 全部计算在你的浏览器本地完成（<code>Intl</code> 时区库），零联网零上传。</div>
+  <div>· 各时区跨年时刻按真实 IANA 规则计算，含夏令时与半小时/45 分钟时区（如尼泊尔 +5:45、查塔姆群岛 +13:45、纽芬兰 -3:30）。</div>
+  <div>· UTC-12 一档无常住人口岛礁（贝克岛/豪兰岛），按 <code>Etc/GMT+12</code> 计算仅为展示"地球最后一棒"。</div>
+  <div>· 月份跨年窗口内自动定位到「下一个新年」；1 月初访问则回看刚完成的那场接力。</div>
+</footer>
+<div class="toast" id="toast">已复制</div>
+
+<script>
+"use strict";
+/* ================= 数据 ================= */
+// [IANA 时区, 中文名, 国旗emoji, 趣味注脚(可选)]
+const CITIES = [
+  ["Pacific/Kiritimati","基里巴斯·圣诞岛","🇰🇮","全球第一棒：地球上最早的新年"],
+  ["Pacific/Chatham","查塔姆群岛","🇳🇿","+13:45，新西兰的45分钟时区"],
+  ["Pacific/Apia","萨摩亚","🇼🇸"],["Pacific/Tongatapu","汤加","🇹🇴"],
+  ["Pacific/Auckland","奥克兰","🇳🇿"],["Pacific/Fiji","斐济","🇫🇯"],
+  ["Asia/Kamchatka","堪察加","🇷🇺"],["Pacific/Majuro","马绍尔群岛","🇲🇭"],
+  ["Australia/Sydney","悉尼","🇦🇺"],["Australia/Melbourne","墨尔本","🇦🇺"],
+  ["Pacific/Noumea","新喀里多尼亚","🇳🇨"],["Asia/Magadan","马加丹","🇷🇺"],
+  ["Pacific/Guadalcanal","所罗门群岛","🇸🇧"],
+  ["Asia/Vladivostok","符拉迪沃斯托克","🇷🇺"],["Australia/Brisbane","布里斯班","🇦🇺"],
+  ["Pacific/Port_Moresby","巴布亚新几内亚","🇵🇬"],["Pacific/Guam","关岛","🇬🇺"],
+  ["Australia/Adelaide","阿德莱德","🇦🇺","+10:30 半小时时区"],
+  ["Australia/Darwin","达尔文","🇦🇺","+9:30，不搞夏令时"],
+  ["Asia/Tokyo","东京","🇯🇵"],["Asia/Seoul","首尔","🇰🇷"],
+  ["Asia/Yakutsk","雅库茨克","🇷🇺"],["Pacific/Palau","帕劳","🇵🇼"],
+  ["Asia/Shanghai","北京","🇨🇳"],["Asia/Hong_Kong","香港","🇭🇰"],
+  ["Asia/Taipei","台北","🇹🇼"],["Asia/Singapore","新加坡","🇸🇬"],
+  ["Asia/Manila","马尼拉","🇵🇭"],["Asia/Macau","澳门","🇲🇴"],
+  ["Australia/Perth","珀斯","🇦🇺"],["Asia/Ulaanbaatar","乌兰巴托","🇲🇳"],
+  ["Asia/Bangkok","曼谷","🇹🇭"],["Asia/Jakarta","雅加达","🇮🇩"],
+  ["Asia/Ho_Chi_Minh","胡志明市","🇻🇳"],["Asia/Novosibirsk","新西伯利亚","🇷🇺"],
+  ["Asia/Yangon","仰光","🇲🇲","+6:30 半小时时区"],
+  ["Asia/Dhaka","达卡","🇧🇩"],["Asia/Omsk","鄂木斯克","🇷🇺"],
+  ["Asia/Kathmandu","加德满都","🇳🇵","+5:45，全球唯一的45分钟时区之一"],
+  ["Asia/Kolkata","孟买","🇮🇳","印度标准时间 +5:30"],
+  ["Asia/Colombo","科伦坡","🇱🇰"],
+  ["Asia/Karachi","卡拉奇","🇵🇰"],["Asia/Tashkent","塔什干","🇺🇿"],
+  ["Asia/Almaty","阿拉木图","🇰🇿"],["Asia/Yekaterinburg","叶卡捷琳堡","🇷🇺"],
+  ["Asia/Kabul","喀布尔","🇦🇫","+4:30 半小时时区"],
+  ["Asia/Dubai","迪拜","🇦🇪"],["Asia/Baku","巴库","🇦🇿"],
+  ["Asia/Tbilisi","第比利斯","🇬🇪"],["Asia/Yerevan","埃里温","🇦🇲"],
+  ["Indian/Mauritius","毛里求斯","🇲🇺"],
+  ["Europe/Moscow","莫斯科","🇷🇺"],["Europe/Istanbul","伊斯坦布尔","🇹🇷"],
+  ["Asia/Riyadh","利雅得","🇸🇦"],["Africa/Nairobi","内罗毕","🇰🇪"],
+  ["Europe/Minsk","明斯克","🇧🇾"],
+  ["Africa/Cairo","开罗","🇪🇬"],["Africa/Johannesburg","约翰内斯堡","🇿🇦"],
+  ["Europe/Kyiv","基辅","🇺🇦"],["Europe/Athens","雅典","🇬🇷"],
+  ["Europe/Helsinki","赫尔辛基","🇫🇮"],
+  ["Europe/Berlin","柏林","🇩🇪"],["Europe/Paris","巴黎","🇫🇷"],
+  ["Europe/Rome","罗马","🇮🇹"],["Europe/Madrid","马德里","🇪🇸"],
+  ["Europe/Stockholm","斯德哥尔摩","🇸🇪"],["Europe/Warsaw","华沙","🇵🇱"],
+  ["Africa/Lagos","拉各斯","🇳🇬"],["Africa/Algiers","阿尔及尔","🇩🇿"],
+  ["Europe/London","伦敦","🇬🇧"],["Europe/Lisbon","里斯本","🇵🇹"],
+  ["Atlantic/Reykjavik","雷克雅未克","🇮🇸"],["Africa/Accra","阿克拉","🇬🇭"],
+  ["Atlantic/Azores","亚速尔群岛","🇵🇹","葡萄牙海外自治区"],
+  ["America/Noronha","费尔南多岛","🇧🇷","巴西的-2飞地"],
+  ["Atlantic/South_Georgia","南乔治亚","🇬🇸"],
+  ["America/Sao_Paulo","圣保罗","🇧🇷"],["America/Argentina/Buenos_Aires","布宜诺斯艾利斯","🇦🇷"],
+  ["America/Sao_Paulo","里约热内卢","🇧🇷"],
+  ["America/St_Johns","圣约翰斯","🇨🇦","纽芬兰 -3:30"],
+  ["America/Halifax","哈利法克斯","🇨🇦"],["America/La_Paz","拉巴斯","🇧🇴"],
+  ["America/Caracas","加拉加斯","🇻🇪"],["America/Puerto_Rico","圣胡安","🇵🇷"],
+  ["America/New_York","纽约","🇺🇸"],["America/Toronto","多伦多","🇨🇦"],
+  ["America/Lima","利马","🇵🇪"],["America/Bogota","波哥大","🇨🇴"],
+  ["America/Havana","哈瓦那","🇨🇺"],["America/Panama","巴拿马","🇵🇦"],
+  ["America/Chicago","芝加哥","🇺🇸"],["America/Mexico_City","墨西哥城","🇲🇽"],
+  ["America/Guatemala","危地马拉城","🇬🇹"],["America/Winnipeg","温尼伯","🇨🇦"],
+  ["America/Denver","丹佛","🇺🇸"],["America/Phoenix","凤凰城","🇺🇸","不搞夏令时"],
+  ["America/Edmonton","卡尔加里","🇨🇦"],
+  ["America/Los_Angeles","洛杉矶","🇺🇸"],["America/Vancouver","温哥华","🇨🇦"],
+  ["America/Tijuana","蒂华纳","🇲🇽"],
+  ["America/Anchorage","安克雷奇","🇺🇸"],
+  ["Pacific/Marquesas","马克萨斯群岛","🇵🇫","-9:30 半小时时区"],
+  ["Pacific/Honolulu","檀香山","🇺🇸","不搞夏令时"],["Pacific/Tahiti","帕皮提","🇵🇫"],
+  ["Pacific/Pago_Pago","帕果帕果","🇦🇸","倒数第二棒"],
+  ["Pacific/Niue","纽埃","🇳🇺"],
+  ["Etc/GMT+12","贝克岛·豪兰岛","🏝️","无常住人口：地球最后一棒"]
+];
+
+/* ================= 核心：本地化时间工具 ================= */
+const cacheFmt = new Map();
+function fmt(tz, opts) {
+  const k = tz + JSON.stringify(opts);
+  if (!cacheFmt.has(k)) cacheFmt.set(k, new Intl.DateTimeFormat("en-US", Object.assign({ timeZone: tz }, opts)));
+  return cacheFmt.get(k);
+}
+// 取某时区在 UTC 时刻 t 的本地 {y,m,d,h,mi}
+function localParts(tz, t) {
+  const p = fmt(tz, { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).formatToParts(new Date(t));
+  const o = {};
+  for (const x of p) if (x.type !== "literal") o[x.type] = +x.value;
+  if (o.hour === 24) o.hour = 0; // en-US 偶发 24:00
+  return { y: o.year, m: o.month, d: o.day, h: o.hour, mi: o.minute };
+}
+// 某时区「year 年 1 月 1 日 00:00」对应的 UTC 时刻。
+// 用单调谓词（本地日期≥1/1）二分：直接判 ==1/1 是非单调"孤岛"，二分会跳过真值区（真实踩坑）
+function localMidnightUTC(tz, year) {
+  const key = year * 10000 + 101; // y*10000 + m*100 + d >= 该年 0101
+  let lo = Date.UTC(year - 1, 11, 27), hi = Date.UTC(year, 0, 3);
+  const pred = t => { const p = localParts(tz, t); return p.y * 10000 + p.m * 100 + p.d >= key; };
+  while (hi - lo > 1) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (pred(mid)) hi = mid; else lo = mid;
+  }
+  return hi;
+}
+// 时区在跨年瞬间的 UTC 偏移（分钟），如 +330 = +5:30。当地=UTC+偏移 → 偏移 = UTC零点 - 当地午夜UTC时刻
+function offsetMinAtMidnight(tz, year) {
+  return Math.round((Date.UTC(year, 0, 1) - localMidnightUTC(tz, year)) / 60000);
+}
+function fmtOffset(min) {
+  const sign = min >= 0 ? "+" : "-";
+  const a = Math.abs(min);
+  const h = Math.floor(a / 60), m = a % 60;
+  return sign + h + (m ? ":" + String(m).padStart(2, "0") : "");
+}
+function pad(n) { return String(n).padStart(2, "0"); }
+function fmtDur(ms) {
+  if (ms < 0) return "0秒";
+  const s = Math.floor(ms / 1000), d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+  if (d > 0) return d + "天" + h + "小时" + m + "分";
+  if (h > 0) return h + "小时" + pad(m) + "分";
+  if (m > 0) return m + "分" + pad(s % 60) + "秒";
+  return s + "秒";
+}
+// 目标年份：12 月找下一个新年；1 月前 3 天回看刚跨完的年
+function targetYear() {
+  const now = new Date();
+  const y = now.getUTCFullYear();
+  return Date.UTC(y, 0, 3) > Date.now() ? y : y + 1;
+}
+
+/* ================= 构建接力车道 ================= */
+const YEAR = targetYear();
+const VIEWER_TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+let LANES = []; // {offsetMin, cities:[{tz,name,flag,quirk}], midnight, quirk}
+function buildLanes() {
+  const map = new Map();
+  for (const [tz, name, flag, quirk] of CITIES) {
+    const t = localMidnightUTC(tz, YEAR);
+    const off = Math.round((Date.UTC(YEAR, 0, 1) - t) / 60000);
+    if (!map.has(off)) map.set(off, { offsetMin: off, cities: [], midnight: t, quirk: "" });
+    const lane = map.get(off);
+    lane.cities.push({ tz, name, flag, quirk });
+    if (quirk && !lane.quirk) lane.quirk = quirk;
+  }
+  LANES = [...map.values()].sort((a, b) => b.offsetMin - a.offsetMin);
+}
+buildLanes();
+const W0 = LANES[0].midnight - 6 * 3600e3;                // 窗口起点（第一棒前 6h）
+const W1 = LANES[LANES.length - 1].midnight + 6 * 3600e3; // 窗口终点（最后一棒后 6h）
+
+/* ================= 状态计算 ================= */
+function lanesLitAt(t) { return LANES.filter(l => l.midnight <= t).length; }
+function battingLaneAt(t) { // 当前接力棒：刚跨年不久或即将跨年的那一条
+  let best = null, bestD = Infinity;
+  for (const l of LANES) { const d = Math.abs(l.midnight - t); if (d < bestD) { bestD = d; best = l; } }
+  return best;
+}
+function nextLaneAt(t) { return LANES.find(l => l.midnight > t) || null; } // LANES 按 midnight 升序，第一个 > t 即最早的下一位
+function prevLaneAt(t) { return LANES.find(l => l.midnight <= t) || null; }
+
+/* ================= 渲染 ================= */
+const $ = id => document.getElementById(id);
+let simT = null; // null = 跟随现在
+const viewerMidnight = localMidnightUTC(VIEWER_TZ, YEAR);
+const viewerOff = Math.round((viewerMidnight - Date.UTC(YEAR, 0, 1)) / 60000);
+
+function laneName(l) { return l.cities[0].name + (l.cities.length > 1 ? " 等" + l.cities.length + "地" : ""); }
+function viewerFmt(t, withYear) { return fmt(VIEWER_TZ, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false, year: withYear ? "numeric" : undefined }).format(new Date(t)); }
+
+function render() {
+  const t = simT !== null ? simT : Date.now();
+  const lit = lanesLitAt(t);
+  const total = LANES.length;
+  const prog = $("progress");
+  prog.innerHTML = lit + " / " + total + " <span class='u'>个时区进入 " + YEAR + "</span>";
+  prog.classList.toggle("year2026", lit === 0);
+  $("next-label").textContent = lit === total ? "整场接力已完成" : "下一棒倒计时";
+
+  const nxt = nextLaneAt(t), prv = prevLaneAt(t);
+  const nr = $("next-row");
+  nr.textContent = "";
+  if (nxt) {
+    const inMin = Math.round((nxt.midnight - t) / 60000);
+    $("next-cd").textContent = fmtDur(nxt.midnight - t);
+    nr.innerHTML = "";
+    const frag = document.createDocumentFragment();
+    const b1 = document.createElement("b"); b1.textContent = laneName(nxt) + "（UTC" + fmtOffset(nxt.offsetMin) + "）";
+    frag.append("接力棒即将传到 ", b1, "，当地新年时刻 = 你的 " + viewerFmt(nxt.midnight));
+    const sp = document.createElement("span"); sp.style.color = "var(--faint)";
+    sp.textContent = "｜" + (inMin >= 0 ? Math.floor(inMin / 60) + "小时" + pad(inMin % 60) + "分钟后跨年" : "正在跨年");
+    frag.append(sp); nr.append(frag);
+  } else {
+    $("next-cd").textContent = "🏁";
+    nr.innerHTML = "<b>" + (prv ? laneName(prv) : "") + "（UTC" + (prv ? fmtOffset(prv.offsetMin) : "") + "）</b> 跨过了最后一棒，" + YEAR + " 已覆盖全地球（以有人居住时区计）。";
+  }
+
+  // 车道列表
+  const wrap = $("lanes"); wrap.textContent = "";
+  const batting = battingLaneAt(t);
+  LANES.forEach(l => {
+    const el = document.createElement("div");
+    el.className = "lane" + (l.midnight <= t ? " lit" : "") + (l === batting ? " batting" : "") + (l.offsetMin === viewerOff ? " mine-lane" : "");
+    const off = document.createElement("div"); off.className = "offchip"; off.textContent = fmtOffset(l.offsetMin);
+    const cities = document.createElement("div"); cities.className = "cities";
+    l.cities.forEach(c => {
+      const s = document.createElement("span"); s.className = "city";
+      s.innerHTML = "<span class='flag'>" + c.flag + "</span><span class='c-name'>" + c.name + "</span>";
+      cities.append(s);
+    });
+    if (l.quirk) { const q = document.createElement("div"); q.className = "quirk"; q.textContent = "✦ " + l.quirk; cities.append(q); }
+    const meta = document.createElement("div"); meta.className = "meta";
+    const st = document.createElement("div"); st.className = "st" + (l.midnight <= t ? "" : " y26");
+    st.textContent = l.midnight <= t ? YEAR + " ✔" : (YEAR - 1) + " …";
+    const mt = document.createElement("div"); mt.textContent = "跨年于 你的 " + viewerFmt(l.midnight);
+    meta.append(st, mt);
+    el.append(off, cities, meta); wrap.append(el);
+  });
+
+  $("mine-tz").textContent = "📍 " + VIEWER_TZ + "（UTC" + fmtOffset(viewerOff) + "）";
+  const mineC = $("mine-cd");
+  if (viewerMidnight > t) {
+    mineC.textContent = fmtDur(viewerMidnight - t);
+    $("mine-extra").textContent = "（你的跨年时刻 = 全球第 " + (LANES.filter(l => l.midnight > viewerMidnight).length + 1) + " 棒，全球仅剩 " + LANES.filter(l => l.midnight > viewerMidnight).length + " 个时区在你之后）";
+  } else {
+    mineC.textContent = "已进入 " + YEAR + " 🎉";
+    $("mine-extra").textContent = "（你的时区已跨年）";
+  }
+
+  $("sim-note").classList.toggle("on", simT !== null);
+  drawWave(t);
+}
+
+/* ================= 小地图 canvas ================= */
+const cv = $("wave");
+function drawWave(t) {
+  const dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth, h = 118;
+  if (cv.width !== w * dpr) { cv.width = w * dpr; cv.height = h * dpr; }
+  const g = cv.getContext("2d");
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  const x = tt => 30 + (tt - W0) / (W1 - W0) * (w - 60);
+  // 6h 刻度
+  g.font = "10px ui-monospace,monospace"; g.fillStyle = "#5a628c"; g.textAlign = "center";
+  for (let tt = Math.ceil(W0 / (6 * 3600e3)) * 6 * 3600e3; tt <= W1; tt += 6 * 3600e3) {
+    g.strokeStyle = "#2a3161"; g.beginPath(); g.moveTo(x(tt), 18); g.lineTo(x(tt), h - 26); g.stroke();
+    g.fillText("UTC " + pad(new Date(tt).getUTCHours()) + ":00", x(tt), h - 10);
+  }
+  // 车道点（按 midnight，纵向错开避免重叠）
+  LANES.forEach((l, i) => {
+    const px = x(l.midnight), py = 30 + (i % 4) * 13;
+    const on = l.midnight <= t;
+    g.beginPath(); g.arc(px, py, on ? 5 : 3.4, 0, 7);
+    g.fillStyle = on ? "#ffd166" : "#5a628c";
+    if (on) { g.shadowColor = "#ffd166"; g.shadowBlur = 8; }
+    g.fill(); g.shadowBlur = 0;
+  });
+  // 现在线
+  const nx = x(Math.min(Math.max(t, W0), W1));
+  g.strokeStyle = "#7aa2ff"; g.lineWidth = 2;
+  g.beginPath(); g.moveTo(nx, 12); g.lineTo(nx, h - 24); g.stroke(); g.lineWidth = 1;
+  g.fillStyle = "#7aa2ff"; g.textAlign = nx > w - 80 ? "right" : "left";
+  g.fillText(simT !== null ? "模拟" : "现在", nx + (nx > w - 80 ? -4 : 4), 20);
+}
+cv.addEventListener("click", e => {
+  const r = cv.getBoundingClientRect();
+  const frac = Math.min(Math.max((e.clientX - r.left - 30) / (r.width - 60), 0), 1);
+  setSim(W0 + frac * (W1 - W0));
+});
+
+/* ================= 交互 ================= */
+const scrub = $("scrub");
+function setSim(t) {
+  simT = Math.round(t / 1000) * 1000;
+  scrub.value = Math.round((simT - W0) / (W1 - W0) * 1000);
+  render();
+}
+scrub.addEventListener("input", () => setSim(W0 + (+scrub.value / 1000) * (W1 - W0)));
+$("btn-now").addEventListener("click", () => { simT = null; scrub.value = 1000; render(); });
+function toast(msg) {
+  const t = $("toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 1800);
+}
+$("btn-copy").addEventListener("click", () => {
+  const t = simT !== null ? simT : Date.now();
+  const lit = lanesLitAt(t), nxt = nextLaneAt(t), prv = prevLaneAt(t);
+  const mineLeft = viewerMidnight - t;
+  const lines = [
+    "🌍 " + YEAR + " 跨年接力战报",
+    "· 此刻 " + lit + "/" + LANES.length + " 个时区已进入 " + YEAR,
+    prv ? "· 上一棒：" + laneName(prv) + "（UTC" + fmtOffset(prv.offsetMin) + "）已跨年" : "",
+    nxt ? "· 下一棒：" + laneName(nxt) + "（UTC" + fmtOffset(nxt.offsetMin) + "），还有 " + fmtDur(nxt.midnight - t) : "· 最后一棒已过，" + YEAR + " 覆盖全球",
+    "· 我在 " + VIEWER_TZ + "，" + (mineLeft > 0 ? "我的跨年还有 " + fmtDur(mineLeft) : "我的时区已跨年 🎉"),
+    "—— MIDNIGHTWAVE 全球跨年接力图"
+  ].filter(Boolean);
+  const txt = lines.join("\n");
+  const done = () => toast("战报已复制，快发给跨年群 🎉");
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, () => fallbackCopy(txt, done));
+  else fallbackCopy(txt, done);
+});
+function fallbackCopy(txt, done) {
+  const ta = document.createElement("textarea"); ta.value = txt; ta.style.position = "fixed"; ta.style.opacity = "0";
+  document.body.append(ta); ta.select();
+  try { document.execCommand("copy"); done(); } catch (e) { toast("复制失败，请手动选择"); }
+  ta.remove();
+}
+
+setInterval(() => { if (simT === null) render(); }, 1000);
+window.addEventListener("resize", () => drawWave(simT !== null ? simT : Date.now()));
+render();
+
+/* ================= 自检（?selftest=1 时在页面内运行） ================= */
+function selftest() {
+  const A = [];
+  const ok = (name, cond) => A.push((cond ? "PASS" : "FAIL") + " " + name);
+  // 1) 第一棒与最后一棒（按真实 IANA）
+  ok("第一棒是 +14 基里巴斯", LANES[0].offsetMin === 14 * 60 && LANES[0].cities.some(c => c.tz === "Pacific/Kiritimati"));
+  ok("最后一棒是 UTC-12", LANES[LANES.length - 1].offsetMin === -12 * 60);
+  // 2) 悉尼 1 月 1 日 00:00（AEDT +11）= UTC 前一年 12-31 13:00
+  const syd = localMidnightUTC("Australia/Sydney", YEAR);
+  const d = new Date(syd);
+  ok("悉尼跨年=UTC12-31 13:00", d.getUTCFullYear() === YEAR - 1 && d.getUTCMonth() === 11 && d.getUTCDate() === 31 && d.getUTCHours() === 13);
+  // 3) 尼泊尔 +5:45 → UTC 12-31 18:15
+  const ktm = new Date(localMidnightUTC("Asia/Kathmandu", YEAR));
+  ok("尼泊尔跨年=UTC 18:15", ktm.getUTCDate() === 31 && ktm.getUTCHours() === 18 && ktm.getUTCMinutes() === 15);
+  ok("尼泊尔偏移标签 +5:45", fmtOffset(offsetMinAtMidnight("Asia/Kathmandu", YEAR)) === "+5:45");
+  ok("查塔姆 +13:45", offsetMinAtMidnight("Pacific/Chatham", YEAR) === 13 * 60 + 45);
+  // 4) 帕果帕果（-11）= UTC 1-1 11:00
+  const pp = new Date(localMidnightUTC("Pacific/Pago_Pago", YEAR));
+  ok("帕果帕果=UTC1-1 11:00", pp.getUTCMonth() === 0 && pp.getUTCDate() === 1 && pp.getUTCHours() === 11);
+  // 5) 接力时长 20~28 小时（地球跨年真实窗口）
+  const span = LANES[LANES.length - 1].midnight - LANES[0].midnight;
+  ok("接力时长在20-28h", span > 20 * 3600e3 && span < 28 * 3600e3);
+  // 6) 车道数 = 38±2，城市 ≥ 60
+  ok("车道36±3", LANES.length >= 33 && LANES.length <= 39);
+  ok("城市≥60", CITIES.length >= 60);
+  // 7) 车道按偏移严格降序、midnight 严格升序（同偏移同 midnight）
+  let sorted = true, mono = true;
+  for (let i = 1; i < LANES.length; i++) {
+    if (LANES[i].offsetMin >= LANES[i - 1].offsetMin) sorted = false;
+    if (LANES[i].midnight < LANES[i - 1].midnight) mono = false;
+  }
+  ok("偏移降序", sorted); ok("midnight 升序", mono);
+  // 8) 进度单调：W0 时 0 盏，W1 时全部
+  ok("W0=0盏", lanesLitAt(W0) === 0); ok("W1=全亮", lanesLitAt(W1) === LANES.length);
+  // 9) scrub 范围覆盖全部 midnight
+  ok("窗口覆盖", W0 < LANES[LANES.length - 1].midnight && W1 > LANES[0].midnight);
+  // 9b) 下一棒语义：最早未跨年车道
+  const nowT = Date.now();
+  ok("下一棒@现在=最早未跨", nextLaneAt(nowT) === LANES.find(l => l.midnight > nowT));
+  ok("下一棒@W0=第一棒", nextLaneAt(W0) === LANES[0]);
+  ok("下一棒@第一棒后=第二棒", nextLaneAt(LANES[0].midnight + 60000) === LANES[1]);
+  ok("下一棒@全部跨年后=null", nextLaneAt(W1) === null);
+  // 10) 目标年份合理：是未来或今年1月初
+  const ty = YEAR;
+  ok("目标年份合理", ty >= new Date().getUTCFullYear());
+  const el = document.createElement("pre"); el.id = "selftest-out";
+  el.textContent = A.join("\n");
+  document.body.append(el);
+  console.log("[selftest]\n" + A.join("\n"));
+  return A;
+}
+if (location.search.includes("selftest")) selftest();
+</script>
+</body>
+</html>
