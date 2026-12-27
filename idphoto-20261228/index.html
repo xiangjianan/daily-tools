@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>IDPHOTO 证件照排版打印台</title>
+<meta name="description" content="本地完成证件照裁剪对齐与冲印排版，真 300dpi（写入 PNG pHYs 元数据），照片永不上传。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='5' width='26' height='22' rx='3' fill='%23f5b942'/%3E%3Ccircle cx='16' cy='14' r='5' fill='%23171924'/%3E%3Cpath d='M8 27c1.5-5 4.5-7 8-7s6.5 2 8 7z' fill='%23171924'/%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#14161f; --panel:#1c1f2b; --panel2:#22263400; --ink:#e8eaf2; --dim:#9aa1b5;
+  --line:#2e3242; --accent:#f5b942; --accent2:#5ec8c2; --danger:#e06070;
+  --mono:"SF Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{
+  background:var(--bg);color:var(--ink);
+  font-family:-apple-system,"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif;
+  line-height:1.55;padding-bottom:calc(28px + env(safe-area-inset-bottom));
+}
+.wrap{max-width:1060px;margin:0 auto;padding:18px 16px 0}
+header{padding:6px 0 14px;border-bottom:1px solid var(--line)}
+h1{font-size:22px;letter-spacing:.5px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+h1 .tag{font-size:11px;font-weight:600;color:var(--accent);border:1px solid var(--accent);
+  border-radius:999px;padding:1px 10px;letter-spacing:1px}
+.sub{color:var(--dim);font-size:13px;margin-top:6px}
+.sub b{color:var(--accent2);font-weight:600}
+main{display:grid;grid-template-columns:minmax(min(340px,100%),1fr) minmax(min(340px,100%),1fr);gap:18px;margin-top:18px}
+@media (max-width:760px){main{grid-template-columns:1fr}}
+section.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+.card h2{font-size:13px;color:var(--dim);font-weight:600;letter-spacing:1px;margin-bottom:10px;
+  display:flex;align-items:center;gap:8px}
+.card h2 .n{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;
+  border-radius:6px;background:var(--accent);color:#14161f;font-size:11px;font-weight:700}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1px solid var(--line);background:transparent;color:var(--dim);border-radius:999px;
+  padding:5px 13px;font-size:13px;cursor:pointer;font-family:inherit;transition:.15s}
+.chip:hover{border-color:var(--dim)}
+.chip.on{border-color:var(--accent);color:var(--accent);background:rgba(245,185,66,.08)}
+.stage{margin-top:12px;border:1px dashed var(--line);border-radius:10px;background:
+  repeating-conic-gradient(#171a24 0 25%,#1a1d29 0 50%) 0/24px 24px;
+  display:flex;align-items:center;justify-content:center;padding:12px}
+canvas{max-width:100%;height:auto;display:block;border-radius:4px}
+#editor{touch-action:none;cursor:grab;max-height:420px}
+#editor:active{cursor:grabbing}
+.guideNote{font-size:12px;color:var(--dim);margin-top:10px}
+.guideNote i{font-style:normal;color:var(--accent2)}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+button.act{flex:1 1 auto;min-height:40px;border-radius:9px;border:1px solid var(--line);
+  background:#262b3a;color:var(--ink);font-size:14px;cursor:pointer;font-family:inherit;padding:8px 12px;transition:.15s}
+button.act:hover{border-color:var(--dim)}
+button.act.primary{background:var(--accent);border-color:var(--accent);color:#14161f;font-weight:700}
+button.act.primary:disabled{opacity:.45;cursor:not-allowed}
+input[type=file]{display:none}
+.countLine{margin-top:12px;font-size:13px;color:var(--dim)}
+.countLine b{color:var(--accent);font-size:15px;font-family:var(--mono)}
+.countLine .warn{color:var(--danger)}
+#sheetMeta{font-size:12px;color:var(--dim);font-family:var(--mono)}
+.privacy{margin-top:16px;text-align:center;font-size:12px;color:var(--dim)}
+.privacy b{color:var(--accent2)}
+#toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);
+  background:#2a2f40;border:1px solid var(--line);color:var(--ink);padding:9px 18px;border-radius:999px;
+  font-size:13px;opacity:0;pointer-events:none;transition:.25s;max-width:88vw;text-align:center;z-index:9}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+#toast.err{border-color:var(--danger);color:var(--danger)}
+.hint{font-size:12px;color:var(--dim);margin-top:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>🪪 IDPHOTO 证件照排版打印台 <span class="tag">#106 · 纯本地</span></h1>
+  <div class="sub">上传一张照片，对齐引导线，一键排出照相馆同款冲印稿——<b>真 300dpi 元数据</b>，打印店直接收。照片全程留在你的浏览器里。</div>
+</header>
+<main>
+  <section class="card">
+    <h2><span class="n">1</span>选规格 · 载入照片 · 对齐</h2>
+    <div class="chips" id="specChips"></div>
+    <div class="stage"><canvas id="editor" width="295" height="413"></canvas></div>
+    <div class="guideNote">拖动平移 · 滚轮/双指缩放 · 让脸对齐三条参考线：<i>─ 头顶</i> <i>─ 眼线</i> <i>─ 下巴</i></div>
+    <div class="row">
+      <button class="act" id="btnSample">载入示例照</button>
+      <button class="act primary" id="btnPick">选择照片…</button>
+    </div>
+    <input type="file" id="file" accept="image/*">
+    <div class="hint" id="resNote"></div>
+  </section>
+  <section class="card">
+    <h2><span class="n">2</span>冲印排版 · 下载</h2>
+    <div class="chips" id="paperChips"></div>
+    <div class="stage"><canvas id="sheet" width="1800" height="1200"></canvas></div>
+    <div class="countLine" id="countLine"></div>
+    <div class="row">
+      <button class="act primary" id="btnExport" disabled>⬇ 下载冲印稿 PNG（300dpi）</button>
+    </div>
+    <div class="hint" id="sheetMeta"></div>
+  </section>
+</main>
+<div class="privacy">🔒 <b>隐私优先</b>：裁剪、缩放、排版、导出全部在本机浏览器完成，无上传、无联网、无账号。</div>
+</div>
+<div id="toast"></div>
+<script>
+'use strict';
+/* ===== data ===== */
+var SPECS = {
+  '1寸':   {w:295, h:413, mm:'25×35mm'},
+  '2寸':   {w:413, h:579, mm:'35×49mm'},
+  '小2寸': {w:390, h:567, mm:'33×48mm'},
+  '美签2×2': {w:600, h:600, mm:'51×51mm'}
+};
+var PAPERS = {
+  '6寸': {w:1800, h:1200, mm:'152×102mm'},
+  'A4':  {w:2480, h:3508, mm:'210×297mm'}
+};
+var GUIDES = {head:0.14, eye:0.48, chin:0.80}; /* fraction of photo height */
+var MARGIN = 40, GAP = 20; /* px on paper @300dpi */
+var state = {spec:'1寸', paper:'6寸', img:null, scale:1, ox:0, oy:0};
+
+/* ===== dom ===== */
+function $(id){return document.getElementById(id)}
+var editor = $('editor'), sheet = $('sheet');
+var ectx = editor.getContext('2d'), sctx = sheet.getContext('2d');
+var toastTimer = null;
+
+function toast(msg, isErr){
+  var t = $('toast');
+  t.textContent = msg;
+  t.className = 'show' + (isErr ? ' err' : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ t.className = ''; }, 2600);
+}
+
+/* ===== tiling math (pure) ===== */
+function tileCount(pw, ph, w, h){
+  var cols = Math.floor((pw - 2*MARGIN + GAP) / (w + GAP));
+  var rows = Math.floor((ph - 2*MARGIN + GAP) / (h + GAP));
+  if (cols < 1 || rows < 1) return {cols:0, rows:0, count:0};
+  return {cols:cols, rows:rows, count:cols*rows};
+}
+
+/* ===== crc32 + png pHYs (pure) ===== */
+var CRC_TABLE = (function(){
+  var t = new Uint32Array(256), c, n, k;
+  for (n = 0; n < 256; n++){
+    c = n;
+    for (k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+function crc32(bytes){
+  var c = 0xFFFFFFFF;
+  for (var i = 0; i < bytes.length; i++)
+    c = CRC_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+function makePhysChunk(dpi){
+  var ppm = Math.round(dpi / 0.0254); /* pixels per metre, 300dpi -> 11811 */
+  var data = new Uint8Array(9);
+  data[0]=(ppm>>>24)&255; data[1]=(ppm>>>16)&255; data[2]=(ppm>>>8)&255; data[3]=ppm&255;
+  data[4]=(ppm>>>24)&255; data[5]=(ppm>>>16)&255; data[6]=(ppm>>>8)&255; data[7]=ppm&255;
+  data[8]=1; /* unit: metre */
+  var chunk = new Uint8Array(21);
+  chunk[0]=0; chunk[1]=0; chunk[2]=0; chunk[3]=9;
+  chunk[4]=0x70; chunk[5]=0x48; chunk[6]=0x59; chunk[7]=0x73; /* pHYs */
+  chunk.set(data, 8);
+  var crc = crc32(chunk.subarray(4, 17));
+  chunk[17]=(crc>>>24)&255; chunk[18]=(crc>>>16)&255; chunk[19]=(crc>>>8)&255; chunk[20]=crc&255;
+  return chunk;
+}
+function insertPhys(pngBytes, dpi){
+  /* insert right after IHDR chunk: 8 (sig) + 25 (IHDR chunk) = 33 */
+  if (pngBytes.length < 33 || pngBytes[12] !== 0x49) return null; /* no IHDR? bail */
+  var phys = makePhysChunk(dpi);
+  var out = new Uint8Array(pngBytes.length + phys.length);
+  out.set(pngBytes.subarray(0, 33), 0);
+  out.set(phys, 33);
+  out.set(pngBytes.subarray(33), 33 + phys.length);
+  return out;
+}
+
+/* ===== editor render ===== */
+function fitScale(img, w, h){
+  return Math.max(w / img.width, h / img.height);
+}
+function renderEditor(){
+  var s = SPECS[state.spec];
+  if (editor.width !== s.w || editor.height !== s.h){ editor.width = s.w; editor.height = s.h; }
+  ectx.fillStyle = '#20242f';
+  ectx.fillRect(0, 0, s.w, s.h);
+  if (state.img){
+    ectx.save();
+    ectx.imageSmoothingQuality = 'high';
+    ectx.translate(state.ox, state.oy);
+    ectx.scale(state.scale, state.scale);
+    ectx.drawImage(state.img, 0, 0);
+    ectx.restore();
+  } else {
+    ectx.fillStyle = '#3a4054';
+    ectx.font = (s.w * 0.05) + 'px sans-serif';
+    ectx.textAlign = 'center';
+    ectx.fillText('还没有照片', s.w/2, s.h/2 - 8);
+    ectx.fillStyle = '#59607a';
+    ectx.font = (s.w * 0.038) + 'px sans-serif';
+    ectx.fillText('点「载入示例照」或选择本地照片', s.w/2, s.h/2 + 16);
+  }
+  drawGuides(s);
+}
+function drawGuides(s){
+  var lines = [
+    {f:GUIDES.head, label:'头顶', c:'#5ec8c2'},
+    {f:GUIDES.eye,  label:'眼线', c:'#f5b942'},
+    {f:GUIDES.chin, label:'下巴', c:'#e06070'}
+  ];
+  ectx.save();
+  ectx.setLineDash([6, 5]);
+  lines.forEach(function(L){
+    var y = Math.round(s.h * L.f);
+    ectx.strokeStyle = L.c; ectx.lineWidth = 1.4; ectx.globalAlpha = .85;
+    ectx.beginPath(); ectx.moveTo(8, y); ectx.lineTo(s.w - 8, y); ectx.stroke();
+    ectx.font = '10px sans-serif'; ectx.globalAlpha = .95;
+    ectx.fillText(L.label, 10, y - 4);
+  });
+  ectx.restore();
+}
+function clampView(){
+  if (!state.img) return;
+  var s = SPECS[state.spec];
+  var fit = fitScale(state.img, s.w, s.h);
+  state.scale = Math.min(Math.max(state.scale, fit * 0.4), fit * 10);
+  var minOx = s.w - state.img.width * state.scale;
+  var minOy = s.h - state.img.height * state.scale;
+  if (minOx < 0) state.ox = Math.min(Math.max(state.ox, minOx), 0);
+  else state.ox = minOx;
+  if (minOy < 0) state.oy = Math.min(Math.max(state.oy, minOy), 0);
+  else state.oy = minOy;
+}
+
+/* ===== zoom & pan (mouse + touch unified via Pointer Events) ===== */
+var pointers = new Map(), pinch0 = null;
+function zoomAt(cx, cy, factor){
+  var s = SPECS[state.spec];
+  var r = editor.getBoundingClientRect();
+  var px = (cx - r.left) * s.w / r.width;
+  var py = (cy - r.top) * s.h / r.height;
+  var ns = state.scale * factor;
+  state.ox = px - (px - state.ox) * (ns / state.scale);
+  state.oy = py - (py - state.oy) * (ns / state.scale);
+  state.scale = ns;
+  clampView(); renderEditor();
+}
+editor.addEventListener('pointerdown', function(e){
+  try { editor.setPointerCapture(e.pointerId); } catch (err) {}
+  pointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
+  if (pointers.size === 2){
+    var pts = Array.from(pointers.values());
+    pinch0 = {d:Math.hypot(pts[0].x-pts[1].x, pts[0].y-pts[1].y),
+              cx:(pts[0].x+pts[1].x)/2, cy:(pts[0].y+pts[1].y)/2};
+  }
+  e.preventDefault();
+});
+editor.addEventListener('pointermove', function(e){
+  if (!pointers.has(e.pointerId)) return;
+  var prev = pointers.get(e.pointerId);
+  pointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
+  if (pointers.size === 1 && state.img){
+    var s = SPECS[state.spec];
+    var r = editor.getBoundingClientRect();
+    state.ox += (e.clientX - prev.x) * s.w / r.width;
+    state.oy += (e.clientY - prev.y) * s.h / r.height;
+    clampView(); renderEditor();
+  } else if (pointers.size === 2 && pinch0){
+    var pts = Array.from(pointers.values());
+    var d = Math.hypot(pts[0].x-pts[1].x, pts[0].y-pts[1].y);
+    var cx = (pts[0].x+pts[1].x)/2, cy = (pts[0].y+pts[1].y)/2;
+    if (pinch0.d > 0) zoomAt(cx, cy, d / pinch0.d);
+    pinch0 = {d:d, cx:cx, cy:cy};
+  }
+});
+function pointerEnd(e){ pointers.delete(e.pointerId); pinch0 = null; }
+editor.addEventListener('pointerup', pointerEnd);
+editor.addEventListener('pointercancel', pointerEnd);
+editor.addEventListener('wheel', function(e){
+  if (!state.img) return;
+  e.preventDefault();
+  var factor = e.deltaY < 0 ? 1.08 : 1/1.08;
+  zoomAt(e.clientX, e.clientY, factor);
+}, {passive:false});
+
+/* ===== photo loading ===== */
+function recenter(){
+  var s = SPECS[state.spec];
+  state.scale = fitScale(state.img, s.w, s.h) * 1.15;
+  state.ox = (s.w - state.img.width * state.scale) / 2;
+  state.oy = (s.h - state.img.height * state.scale) / 2;
+  clampView();
+}
+function loadPhoto(img, label){
+  state.img = img;
+  recenter();
+  renderEditor();
+  $('btnExport').disabled = false;
+  var s = SPECS[state.spec];
+  var low = img.width < s.w * 0.8 || img.height < s.h * 0.8;
+  $('resNote').innerHTML = '原图 ' + img.width + '×' + img.height + (label ? ' · ' + label : '') +
+    (low ? '<span class="warn" style="color:var(--danger)"> · 分辨率低于冲印标准，成品会偏软</span>' : ' · 分辨率足够');
+  renderSheet();
+}
+$('btnPick').addEventListener('click', function(){ $('file').click(); });
+$('file').addEventListener('change', function(){
+  var f = this.files && this.files[0];
+  if (!f) return;
+  if (!/^image\//.test(f.type)){ toast('这不是图片文件（' + (f.type || '未知类型') + '）', true); return; }
+  var url = URL.createObjectURL(f);
+  var im = new Image();
+  im.onload = function(){ loadPhoto(im, f.name); toast('照片已载入，拖动对齐三条参考线'); };
+  im.onerror = function(){ toast('图片解码失败，换一张试试', true); };
+  im.src = url;
+});
+
+/* ===== sample photo (procedural, offline) ===== */
+function makeSamplePhoto(){
+  var c = document.createElement('canvas');
+  c.width = 900; c.height = 1200;
+  var x = c.getContext('2d');
+  var g = x.createLinearGradient(0, 0, 0, 1200);
+  g.addColorStop(0, '#8fa3bd'); g.addColorStop(1, '#6c7f9b');
+  x.fillStyle = g; x.fillRect(0, 0, 900, 1200);
+  x.fillStyle = '#3d4a63'; /* shoulders */
+  x.beginPath(); x.ellipse(450, 1250, 430, 400, 0, 0, Math.PI*2); x.fill();
+  x.fillStyle = '#e8c39a'; /* neck */
+  x.fillRect(390, 880, 120, 160);
+  x.beginPath(); x.ellipse(450, 660, 250, 300, 0, 0, Math.PI*2); x.fill(); /* head */
+  x.fillStyle = '#4a3a2c';
+  x.beginPath(); x.ellipse(450, 520, 258, 230, 0, Math.PI, Math.PI*2); x.fill(); /* hair */
+  x.fillStyle = '#2e2a26';
+  x.beginPath(); x.ellipse(368, 640, 30, 18, 0, 0, Math.PI*2); x.fill();
+  x.beginPath(); x.ellipse(532, 640, 30, 18, 0, 0, Math.PI*2); x.fill();
+  x.strokeStyle = '#b0836a'; x.lineWidth = 10;
+  x.beginPath(); x.arc(450, 760, 60, 0.25, Math.PI - 0.25); x.stroke(); /* mouth */
+  return c.toDataURL('image/png');
+}
+$('btnSample').addEventListener('click', function(){
+  var im = new Image();
+  im.onload = function(){ loadPhoto(im, '示例照（程序合成，非真人）'); toast('示例照已载入'); };
+  im.src = makeSamplePhoto();
+});
+
+/* ===== sheet render ===== */
+function drawSheetInto(ctx, pw, ph){
+  var s = SPECS[state.spec];
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, pw, ph);
+  var t = tileCount(pw, ph, s.w, s.h);
+  if (!t.count) return t;
+  for (var r = 0; r < t.rows; r++){
+    for (var c = 0; c < t.cols; c++){
+      var x = MARGIN + c * (s.w + GAP);
+      var y = MARGIN + r * (s.h + GAP);
+      if (state.img){
+        ctx.save();
+        ctx.beginPath(); ctx.rect(x, y, s.w, s.h); ctx.clip();
+        ctx.imageSmoothingQuality = 'high';
+        ctx.translate(x, y);
+        ctx.scale(state.scale, state.scale);
+        ctx.drawImage(state.img, -state.ox, -state.oy);
+        ctx.restore();
+      } else {
+        ctx.fillStyle = '#eee'; ctx.fillRect(x, y, s.w, s.h);
+      }
+      ctx.save();
+      ctx.strokeStyle = '#d4405c'; ctx.lineWidth = 1.2; ctx.setLineDash([7, 6]);
+      ctx.strokeRect(x + .5, y + .5, s.w - 1, s.h - 1);
+      ctx.restore();
+    }
+  }
+  return t;
+}
+function renderSheet(){
+  var p = PAPERS[state.paper];
+  if (sheet.width !== p.w || sheet.height !== p.h){ sheet.width = p.w; sheet.height = p.h; }
+  var t = drawSheetInto(sctx, p.w, p.h);
+  var s = SPECS[state.spec];
+  $('countLine').innerHTML = state.img
+    ? '一张' + state.paper + '纸可排 <b>' + t.count + '</b> 张 ' + state.spec + '（' + t.cols + ' 列 × ' + t.rows + ' 行）'
+    : '先载入照片，这里会实时排出冲印稿';
+  $('sheetMeta').textContent = '纸面 ' + p.mm + ' → ' + p.w + '×' + p.h + 'px · 单张 ' + s.mm + ' → ' + s.w + '×' + s.h + 'px · 红虚线=裁切线 · 导出带 300dpi pHYs';
+}
+
+/* ===== export with pHYs ===== */
+$('btnExport').addEventListener('click', function(){
+  if (!state.img){ toast('先载入照片再导出', true); return; }
+  var p = PAPERS[state.paper];
+  var oc = document.createElement('canvas');
+  oc.width = p.w; oc.height = p.h;
+  drawSheetInto(oc.getContext('2d'), p.w, p.h);
+  oc.toBlob(function(blob){
+    if (!blob){ toast('导出失败：浏览器拒绝生成 PNG', true); return; }
+    blob.arrayBuffer().then(function(buf){
+      var withPhys = insertPhys(new Uint8Array(buf), 300);
+      var out = withPhys || new Uint8Array(buf);
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([out], {type:'image/png'}));
+      a.download = 'idphoto-' + state.spec + '-' + state.paper + '-300dpi.png';
+      document.body.appendChild(a); a.click(); a.remove();
+      toast('已导出 ' + (out.length/1024).toFixed(0) + ' KB · 300dpi 元数据' + (withPhys ? '已写入' : '（结构异常，已输出原图）'));
+    });
+  }, 'image/png');
+});
+
+/* ===== chips ===== */
+function buildChips(containerId, data, key, onPick){
+  var box = $(containerId);
+  box.innerHTML = '';
+  Object.keys(data).forEach(function(name){
+    var b = document.createElement('button');
+    b.className = 'chip' + (state[key] === name ? ' on' : '');
+    b.textContent = name + (data[name].mm ? ' · ' + data[name].mm : '');
+    b.addEventListener('click', function(){
+      state[key] = name;
+      buildChips(containerId, data, key, onPick);
+      onPick();
+    });
+    box.appendChild(b);
+  });
+}
+buildChips('specChips', SPECS, 'spec', function(){
+  if (state.img){ recenter(); }
+  renderEditor(); renderSheet();
+});
+buildChips('paperChips', PAPERS, 'paper', renderSheet);
+renderEditor();
+renderSheet();
+
+/* ===== selftest (?selftest=1) ===== */
+if (location.search.indexOf('selftest=1') >= 0){
+  var results = [];
+  function assert(name, ok, extra){
+    results.push({name:name, ok:!!ok, extra:extra || ''});
+  }
+  try {
+    var t1 = tileCount(1800, 1200, 295, 413);
+    assert('tile-6in-1cun', t1.cols === 5 && t1.rows === 2 && t1.count === 10, JSON.stringify(t1));
+    var t2 = tileCount(1800, 1200, 413, 579);
+    assert('tile-6in-2cun', t2.cols === 4 && t2.rows === 1 && t2.count === 4, JSON.stringify(t2));
+    var t3 = tileCount(2480, 3508, 600, 600);
+    assert('tile-a4-usvisa', t3.cols === 3 && t3.rows === 5 && t3.count === 15, JSON.stringify(t3));
+    var t4 = tileCount(600, 400, 1000, 1000);
+    assert('tile-none', t4.count === 0, JSON.stringify(t4));
+    var enc = new TextEncoder();
+    assert('crc-vector', crc32(enc.encode('123456789')) === 0xCBF43926, String(crc32(enc.encode('123456789'))));
+    var ph = makePhysChunk(300);
+    assert('phys-len', ph.length === 21, String(ph.length));
+    assert('phys-ppm', (ph[8]<<24|ph[9]<<16|ph[10]<<8|ph[11]) === 11811, String(ph[8]<<24|ph[9]<<16|ph[10]<<8|ph[11]));
+    assert('phys-crc-sane', crc32(ph.subarray(4,17)) === ((ph[17]<<24|ph[18]<<16|ph[19]<<8|ph[20])>>>0), '');
+    /* 1x1 png through insertPhys */
+    var c1 = document.createElement('canvas'); c1.width = 1; c1.height = 1;
+    c1.getContext('2d').fillRect(0, 0, 1, 1);
+    c1.toBlob(function(b1){
+      b1.arrayBuffer().then(function(buf1){
+        var src = new Uint8Array(buf1);
+        var out = insertPhys(src, 300);
+        assert('insertphys-len', out && out.length === src.length + 21, out && String(out.length));
+        assert('insertphys-mark', out && out[33] === 0 && out[34] === 0 && out[35] === 0 && out[36] === 9 && out[37] === 0x70 && out[38] === 0x48 && out[39] === 0x59 && out[40] === 0x73, '');
+        var sigOk = src.length > 33 && src[0] === 0x89;
+        assert('png-sig', sigOk, '');
+        finish();
+      });
+    }, 'image/png');
+    function finish(){
+      var pass = results.filter(function(r){ return r.ok; }).length;
+      document.title = 'SELFTEST ' + (pass === results.length ? 'PASS' : 'FAIL') + ' ' + pass + '/' + results.length;
+      var box = document.createElement('pre');
+      box.id = '__selftest';
+      box.textContent = results.map(function(r){ return (r.ok ? 'PASS' : 'FAIL') + ' ' + r.name + ' ' + r.extra; }).join('\n');
+      document.body.appendChild(box);
+    }
+  } catch (err) {
+    document.title = 'SELFTEST ERROR';
+  }
+}
+</script>
+</body>
+</html>
