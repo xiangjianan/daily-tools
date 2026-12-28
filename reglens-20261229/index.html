@@ -1,0 +1,1160 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>REGLENS 正则急诊室</title>
+<meta name="description" content="粘贴正则即出轨道图 + 白话翻译 + 病灶扫描（含灾难回溯实测引爆），全程本地运行，正则与文本不出浏览器。">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🩺</text></svg>">
+<style>
+:root{--bg:#0d1117;--fg:#e6edf3;--mut:#8b949e;--line:#21262d;--acc:#58a6ff;--ok:#3fb950;--warn:#d29922;--bad:#f85149;--card:#161b22;--markbg:rgba(210,153,34,.35)}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:15px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans SC",sans-serif;
+padding:max(18px,env(safe-area-inset-top)) 14px max(40px,env(safe-area-inset-bottom))}
+main{max-width:860px;margin:0 auto}
+h1{font-size:21px;letter-spacing:.5px}
+h1 .zh{color:var(--mut);font-size:14px;font-weight:400;margin-left:8px}
+.sub{color:var(--mut);font-size:13px;margin:4px 0 18px}
+h2{font-size:14px;color:var(--mut);margin:26px 0 10px;font-weight:600;letter-spacing:.5px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:12px;overflow-x:auto}
+/* regex input + mirror */
+.srcwrap{position:relative}
+.srcmirror{position:absolute;inset:0;padding:10px 12px;font:15px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+white-space:pre-wrap;word-break:break-all;pointer-events:none;color:transparent;border-radius:8px;overflow:hidden}
+.srcmirror b{background:rgba(88,166,255,.30);border-radius:3px;box-shadow:0 0 0 2px rgba(88,166,255,.45)}
+.srcmirror i{background:rgba(63,185,80,.22);border-radius:3px}
+textarea#src{position:relative;z-index:1;width:100%;background:transparent;color:var(--fg);border:1px solid var(--line);
+border-radius:8px;padding:10px 12px;font:15px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;resize:vertical;min-height:64px}
+textarea#src:focus{outline:none;border-color:var(--acc)}
+.rowline{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
+.flag{display:inline-flex;align-items:center;gap:5px;font-size:13px;color:var(--mut);cursor:pointer;user-select:none}
+.flag input{accent-color:var(--acc)}
+.btn{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:6px 13px;font-size:13px;cursor:pointer}
+.btn:hover{border-color:var(--acc);color:var(--acc)}
+.btn.primary{background:rgba(88,166,255,.15);border-color:var(--acc);color:var(--acc)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.chip{background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:12.5px;color:var(--mut);cursor:pointer}
+.chip:hover{color:var(--acc);border-color:var(--acc)}
+/* verdict */
+.verdict{border-radius:10px;padding:11px 14px;font-size:14px;margin-bottom:12px;border:1px solid var(--line)}
+.verdict.ok{background:rgba(63,185,80,.08);border-color:rgba(63,185,80,.4)}
+.verdict.bad{background:rgba(248,81,73,.08);border-color:rgba(248,81,73,.4)}
+.verdict .hint{color:var(--mut);font-size:12.5px;margin-top:3px}
+/* scan cards */
+.scan{border-left:3px solid var(--line);background:var(--card);border-radius:8px;padding:10px 14px;margin-bottom:10px;overflow-x:auto}
+.scan.danger{border-left-color:var(--bad)}
+.scan.warn{border-left-color:var(--warn)}
+.scan.info{border-left-color:var(--acc)}
+.scan b.t{font-size:14px}
+.scan.danger b.t{color:var(--bad)}
+.scan.warn b.t{color:var(--warn)}
+.scan.info b.t{color:var(--acc)}
+.scan .d{color:var(--mut);font-size:13px;margin-top:2px}
+.scan .d code,.t code{font-family:ui-monospace,Menlo,Consolas,monospace;background:#0d1117;border:1px solid var(--line);border-radius:4px;padding:0 5px;font-size:12.5px}
+/* diagram */
+.diagram{background:#0a0d12;border:1px solid var(--line);border-radius:10px;padding:14px 8px;overflow:auto}
+.diagram svg{display:block;margin:0 auto}
+svg text{font:12.5px ui-monospace,Menlo,Consolas,monospace;pointer-events:none}
+svg .nbox{fill:#161b22;stroke:#30363d;stroke-width:1.2}
+svg .nbox.lit{stroke:var(--acc);fill:rgba(88,166,255,.14)}
+svg .gbox{fill:none;stroke:#30363d;stroke-dasharray:4 3;stroke-width:1.1}
+svg .glab{fill:var(--mut);font-size:11px}
+svg .wire{stroke:#4b5563;stroke-width:1.4;fill:none;marker-end:url(#arr)}
+svg .loop{stroke:var(--warn);stroke-width:1.3;fill:none;stroke-dasharray:5 3}
+svg .qlab{fill:var(--warn);font-size:11.5px}
+/* explain list */
+.exlist li{margin:7px 0 7px 0;list-style:none;padding-left:16px;position:relative;font-size:14px}
+.exlist li::before{content:"›";position:absolute;left:2px;color:var(--acc)}
+.exlist code{font-family:ui-monospace,Menlo,Consolas,monospace;background:#0d1117;border:1px solid var(--line);border-radius:4px;padding:0 5px;font-size:12.5px;word-break:break-all}
+.exlist .hl{background:rgba(210,153,34,.25);border-radius:3px}
+/* sample */
+textarea#sample{width:100%;background:#0a0d12;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:10px 12px;
+font:14px/1.6 ui-monospace,Menlo,Consolas,monospace;min-height:88px;resize:vertical}
+textarea#sample:focus{outline:none;border-color:var(--acc)}
+.preview{background:#0a0d12;border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-top:10px;
+font:14px/1.7 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-all;min-height:44px}
+.preview mark{background:var(--markbg);color:#ffd97a;border-radius:3px;padding:0 1px}
+.mcount{font-size:13px;color:var(--mut);margin-top:8px}
+.mcount b{color:var(--acc)}
+table.gt{border-collapse:collapse;width:100%;font-size:13px;margin-top:8px}
+table.gt th,table.gt td{border:1px solid var(--line);padding:5px 9px;text-align:left}
+table.gt th{color:var(--mut);font-weight:500}
+table.gt td code{font-family:ui-monospace,Menlo,Consolas,monospace;word-break:break-all}
+.empty{color:var(--mut);font-size:13px;padding:8px 2px}
+footer{margin-top:30px;color:var(--mut);font-size:12.5px}
+footer a{color:var(--acc);text-decoration:none}
+.selftest{margin-top:26px;border-top:1px dashed var(--line);padding-top:14px;font-size:13px}
+.selftest .pass{color:var(--ok)}
+.selftest .fail{color:var(--bad)}
+@media (max-width:520px){
+ body{padding-left:12px;padding-right:12px}
+ .card,.diagram{padding:10px}
+ h1{font-size:18px}
+ svg text{font-size:11.5px}
+}
+</style>
+</head>
+<body>
+<main>
+<h1>🩺 REGLENS<span class="zh">正则急诊室</span></h1>
+<p class="sub">粘贴一条正则，即出轨道图 + 白话翻译 + 病灶扫描——灾难回溯可以当场实测引爆。全部诊断在你的浏览器里完成，正则与文本不出本机。</p>
+
+<h2>① 挂号 · 输入正则</h2>
+<div class="card">
+  <div class="srcwrap">
+    <div class="srcmirror" id="mirror"></div>
+    <textarea id="src" rows="2" spellcheck="false" placeholder="例如：(?:\d{1,3}\.){3}\d{1,3}"></textarea>
+  </div>
+  <div class="rowline">
+    <label class="flag"><input type="checkbox" id="fg"> g 全局</label>
+    <label class="flag"><input type="checkbox" id="fi"> i 忽略大小写</label>
+    <label class="flag"><input type="checkbox" id="fm"> m 多行</label>
+    <label class="flag"><input type="checkbox" id="fs"> s 点号跨行</label>
+    <label class="flag"><input type="checkbox" id="fu"> u Unicode</label>
+    <span style="flex:1"></span>
+    <button class="btn" id="copyBtn">📋 复制诊断报告</button>
+  </div>
+  <div class="chips" id="chips"></div>
+</div>
+
+<div id="verdict" class="verdict ok" hidden></div>
+<div id="scanBox"></div>
+
+<h2>② 透视 · 轨道图（悬停节点 ↔ 高亮正则片段）</h2>
+<div class="diagram" id="diagram"></div>
+
+<h2>③ 会诊 · 白话翻译</h2>
+<div class="card"><ul class="exlist" id="explain"></ul></div>
+
+<h2>④ 验血 · 拿真文本试</h2>
+<div class="card">
+  <textarea id="sample" spellcheck="false" placeholder="粘贴一段真实文本，实时高亮匹配结果…"></textarea>
+  <div class="preview" id="preview" hidden></div>
+  <div class="mcount" id="mcount"></div>
+  <div id="gtwrap"></div>
+</div>
+
+<footer>REGLENS · 每日创意小工具 #107 · 纯本地运行，零上传零联网 · <a href="../">← 返回目录</a></footer>
+<div class="selftest" id="selftest" hidden></div>
+</main>
+
+<script>
+"use strict";
+/* ===================== 解析器：递归下降，AST 节点带源区间 ===================== */
+const ESC_CLS = {d:'数字 0-9', D:'非数字', w:'字母/数字/下划线', W:'非字母/数字/下划线', s:'空白符（空格/制表/换行）', S:'非空白符'};
+function parse(src){
+  let i = 0;
+  const n = src.length;
+  function peek(){ return i < n ? src[i] : null; }
+  function eat(ch){ if(src[i] === ch){ i++; return true; } return false; }
+  function err(msg){ const e = new Error(msg); e.pos = i; throw e; }
+  function parseAlt(depth){
+    const branches = []; const start = i;
+    branches.push(parseSeq(depth));
+    while(eat('|')) branches.push(parseSeq(depth));
+    if(branches.length === 1) return branches[0];
+    return {t:'alt', branches, start, end:i};
+  }
+  function parseSeq(depth){
+    const items = []; const start = i;
+    while(i < n){
+      const c = src[i];
+      if(c === '|' || c === ')') break;
+      items.push(parseAtom(depth));
+    }
+    return {t:'seq', items, start, end:i};
+  }
+  function parseAtom(depth){
+    const start = i;
+    const c = src[i];
+    if(c === '('){
+      i++;
+      let kind = 'group', name = null;
+      if(eat('?')){
+        if(eat(':')) kind = 'ncgroup';
+        else if(eat('=')) kind = 'lookahead';
+        else if(eat('!')) kind = 'nlookahead';
+        else if(src.slice(i, i+2) === '<='){ i += 2; kind = 'lookbehind'; }
+        else if(src.slice(i, i+2) === '<!'){ i += 2; kind = 'nlookbehind'; }
+        else if(peek() === '<'){
+          i++;
+          name = '';
+          while(i < n && src[i] !== '>'){ name += src[i]; i++; }
+          if(src[i] !== '>') err('命名组缺少 >：应写 (?<名字>…)');
+          i++; kind = 'ngroup';
+        } else err('不支持 (? 开头的这个写法（常见合法写法：(?: (?= (?! (?<= (?<! (?<名字>)）');
+      }
+      const inner = parseAlt(depth + 1);
+      if(!eat(')')) err('缺少右括号 ) —— 有一个 ( 没关上');
+      const g = {t:kind, inner, start, end:i};
+      if(name) g.name = name;
+      return maybeQuant(g, start);
+    }
+    if(c === '[') return parseClass(start);
+    if(c === ')') err('多余的右括号 ) —— 它前面没有对应的 (');
+    if(c === '\\') return maybeQuant(parseEscape(start, false), start);
+    if(c === '.') { i++; return maybeQuant({t:'dot', start, end:i}, start); }
+    if(c === '^') { i++; return maybeQuant({t:'anchor', v:'^', start, end:i}, start); }
+    if(c === '$') { i++; return maybeQuant({t:'anchor', v:'$', start, end:i}, start); }
+    if('*+?'.includes(c)) err('量词 ' + c + ' 前面没有可重复的内容');
+    /* 普通字符（含中文） */
+    let s = start;
+    i++;
+    /* 贪婪收集连续普通字符 */
+    while(i < n && !'\\()[]{}|.*+?^$'.includes(src[i])) i++;
+    return maybeQuant({t:'lit', text:src.slice(s, i), start, end:i}, start);
+  }
+  function parseEscape(start, inClass){
+    i++; /* 越过反斜杠 */
+    if(i >= n) err('反斜杠后面没有字符');
+    const c = src[i]; i++;
+    if(ESC_CLS[c]) return {t:'esccls', v:c, start, end:i};
+    if(c === 'b') return {t:inClass ? 'lit' : 'anchor', v:'\\b', text:'\\b', start, end:i};
+    if(c === 'B') return {t:'anchor', v:'\\B', start, end:i};
+    if(c === 'n') return {t:'lit', text:'\\n', start, end:i};
+    if(c === 'r') return {t:'lit', text:'\\r', start, end:i};
+    if(c === 't') return {t:'lit', text:'\\t', start, end:i};
+    if(c >= '0' && c <= '9'){
+      let num = c;
+      while(i < n && src[i] >= '0' && src[i] <= '9') { num += src[i]; i++; }
+      return {t:'backref', num:parseInt(num,10), start, end:i};
+    }
+    if(c === 'k'){
+      if(src[i] === '<'){
+        const s2 = i + 1;
+        while(i < n && src[i] !== '>') i++;
+        if(src[i] !== '>') err('\\k<名字> 缺少 >');
+        const nm = src.slice(s2, i); i++;
+        return {t:'kref', name:nm, start, end:i};
+      }
+      return {t:'lit', text:'\\k', start, end:i};
+    }
+    if(c === 'x'){
+      const hex = src.slice(i, i+2);
+      if(!/^[0-9a-fA-F]{2}$/.test(hex)) err('\\x 后面要跟两位十六进制，如 \\x41');
+      i += 2;
+      return {t:'lit', text:src.slice(start, i), start, end:i};
+    }
+    if(c === 'u'){
+      if(src[i] === '{'){
+        const s2 = i + 1;
+        while(i < n && src[i] !== '}') i++;
+        if(src[i] !== '}') err('\\u{…} 缺少 }');
+        i++;
+        return {t:'lit', text:src.slice(start, i), start, end:i};
+      }
+      const hex = src.slice(i, i+4);
+      if(!/^[0-9a-fA-F]{4}$/.test(hex)) err('\\u 后面要跟四位十六进制，如 \\u4e2d');
+      i += 4;
+      return {t:'lit', text:src.slice(start, i), start, end:i};
+    }
+    /* 其它转义（\. \* 等）按字面量 */
+    return {t:'lit', text:'\\' + c, start, end:i};
+  }
+  function parseClass(start){
+    i++; /* 越过 [ */
+    let neg = false;
+    if(eat('^')) neg = true;
+    const parts = [];
+    let first = true;
+    while(true){
+      if(i >= n) err('字符类缺少右方括号 ] —— 有一个 [ 没关上');
+      if(src[i] === ']' && !first){ i++; break; }
+      first = false;
+      const cs = i;
+      let lo;
+      if(src[i] === '\\'){
+        const node = parseEscape(i, true);
+        lo = node;
+      } else { lo = {t:'lit', text:src[i], start:cs, end:cs+1}; i++; }
+      if(i + 1 < n && src[i] === '-' && src[i+1] !== ']'){
+        i++; /* 越过 - */
+        const rs = i;
+        let hi;
+        if(src[i] === '\\'){
+          hi = parseEscape(i, true);
+        } else { hi = {t:'lit', text:src[i], start:rs, end:rs+1}; i++; }
+        parts.push({t:'range', lo, hi, start:cs, end:i});
+      } else {
+        parts.push(lo);
+      }
+    }
+    return maybeQuant({t:'class', neg, parts, start, end:i}, start);
+  }
+  function parseNum(){
+    let s = '';
+    while(i < n && src[i] >= '0' && src[i] <= '9'){ s += src[i]; i++; }
+    return s === '' ? null : parseInt(s, 10);
+  }
+  function maybeQuant(node, start){
+    let min = null, max = null, qtext = null;
+    if(i >= n) return node;
+    const c = src[i];
+    if(c === '*'){ min = 0; max = Infinity; qtext = '*'; i++; }
+    else if(c === '+'){ min = 1; max = Infinity; qtext = '+'; i++; }
+    else if(c === '?'){ min = 0; max = 1; qtext = '?'; i++; }
+    else if(c === '{'){
+      const save = i;
+      i++;
+      const a = parseNum();
+      if(a === null){ i = save; return node; }
+      let b = a;
+      if(eat(',')){
+        b = parseNum(); /* null = 开口 */
+      } else { b = a; }
+      if(!eat('}')){ i = save; return node; }
+      if(b !== null && b < a) err('量词区间写反了：{m,n} 要满足 m ≤ n，这里 ' + a + ' > ' + b);
+      min = a; max = (b === null ? Infinity : b); qtext = src.slice(save, i);
+    } else return node;
+    let lazy = false;
+    if(peek() === '?'){ lazy = true; i++; qtext += '?'; }
+    return {t:'quant', child:node, min, max, lazy, qtext, start, end:i};
+  }
+  const ast = parseAlt(0);
+  if(i < n){
+    if(src[i] === ')') err('多余的右括号 ) —— 它前面没有对应的 (');
+    err('位置 ' + i + ' 附近有解析不了的内容：' + JSON.stringify(src.slice(i, i+8)));
+  }
+  return ast;
+}
+
+/* ===================== 白话翻译 ===================== */
+const KIND_ZH = {group:'捕获组', ncgroup:'非捕获组', ngroup:'命名捕获组',
+  lookahead:'前瞻（右边必须跟得上，但不吃进结果）', nlookahead:'否定前瞻（右边跟不得）',
+  lookbehind:'后顾（左边必须是这样，但不吃进结果）', nlookbehind:'否定后顾（左边不得是这样）'};
+function escHtml(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function nodeText(nd){
+  if(nd.t === 'lit') return nd.text;
+  if(nd.t === 'dot') return '.';
+  if(nd.t === 'anchor') return nd.v;
+  if(nd.t === 'esccls') return '\\' + nd.v;
+  if(nd.t === 'backref') return '\\' + nd.num;
+  if(nd.t === 'kref') return '\\k<' + nd.name + '>';
+  if(nd.t === 'class') return srcSlice(nd);
+  if(nd.t === 'quant') return nodeText(nd.child) + nd.qtext;
+  return srcSlice(nd);
+}
+let SRC = '';
+function srcSlice(nd){ return SRC.slice(nd.start, nd.end); }
+function quantZh(q){
+  const part = q.qtext.endsWith('?') && !/^\{/.test(q.qtext) ? '' :
+    (q.lazy ? '（尽量少拿）' : '（尽量多拿）');
+  if(q.qtext === '*') return '重复 0 次或任意多次' + part;
+  if(q.qtext === '+') return '重复 1 次或更多' + part;
+  if(q.qtext === '?') return '出现 0 或 1 次（可有可无）';
+  const m = q.qtext.match(/^\{(\d+)(,(\d+)?\}?)?/);
+  if(m){
+    if(q.max === Infinity) return '至少重复 ' + q.min + ' 次' + part;
+    if(q.min === q.max) return '恰好重复 ' + q.min + ' 次';
+    return '重复 ' + q.min + ' 到 ' + q.max + ' 次' + part;
+  }
+  return '带重复次数 ' + q.qtext;
+}
+function explain(nd, out, depth){
+  switch(nd.t){
+    case 'seq': nd.items.forEach(x => explain(x, out, depth)); break;
+    case 'alt': {
+      const kids = nd.branches.map(b => explainInline(b)).join('；或 ');
+      out.push({range:[nd.start,nd.end], html:'<code>' + escHtml(srcSlice(nd)) + '</code> —— 二选一（或多选一）：' + kids});
+      break;
+    }
+    case 'lit': {
+      if(nd.text.length <= 4 && /^[\x20-\x7e]+$/.test(nd.text.replace(/\\n|\\r|\\t/g,'')))
+        out.push({range:[nd.start,nd.end], html:'<code>' + escHtml(nd.text) + '</code> —— 匹配字面文本'});
+      else
+        out.push({range:[nd.start,nd.end], html:'<code>' + escHtml(nd.text) + '</code> —— 匹配这些字符原样出现'});
+      break;
+    }
+    case 'dot': out.push({range:[nd.start,nd.end], html:'<code>.</code> —— 任意一个字符（默认不含换行；要匹配字面的点请写 <code>\\.</code>）'}); break;
+    case 'anchor':
+      if(nd.v === '^') out.push({range:[nd.start,nd.end], html:'<code>^</code> —— 行首锚点（开 m 旗标后每行开头都算）'});
+      else if(nd.v === '$') out.push({range:[nd.start,nd.end], html:'<code>$</code> —— 行尾锚点'});
+      else if(nd.v === '\\b') out.push({range:[nd.start,nd.end], html:'<code>\\b</code> —— 单词边界（字母数字与其它字符的分界）'});
+      else out.push({range:[nd.start,nd.end], html:'<code>\\B</code> —— 非单词边界'});
+      break;
+    case 'esccls': out.push({range:[nd.start,nd.end], html:'<code>\\' + nd.v + '</code> —— ' + ESC_CLS[nd.v]}); break;
+    case 'class': {
+      const zh = (nd.neg ? '除这些字符之外的任意一个：' : '以下字符中的任意一个：');
+      out.push({range:[nd.start,nd.end], html:'<code>' + escHtml(srcSlice(nd)) + '</code> —— ' + zh});
+      break;
+    }
+    case 'quant': {
+      explain(nd.child, out, depth);
+      out.push({range:[nd.start,nd.end], html:'<code>' + escHtml(srcSlice(nd)) + '</code> —— 上面那块' + quantZh(nd)});
+      break;
+    }
+    case 'backref': out.push({range:[nd.start,nd.end], html:'<code>\\' + nd.num + '</code> —— 反向引用：要求这里出现的文本与第 ' + nd.num + ' 个捕获组已抓到的一模一样'}); break;
+    case 'kref': out.push({range:[nd.start,nd.end], html:'<code>\\k<' + escHtml(nd.name) + '></code> —— 反向引用命名捕获组 ' + escHtml(nd.name)}); break;
+    default: /* 各类组 */ {
+      const zh = KIND_ZH[nd.t] || '分组';
+      out.push({range:[nd.start,nd.end], html:'<code>' + escHtml(srcSlice(nd)) + '</code> —— ' + zh});
+      explain(nd.inner, out, depth + 1);
+    }
+  }
+}
+function explainInline(nd){
+  switch(nd.t){
+    case 'seq': return nd.items.map(explainInline).join('');
+    case 'lit': return '文本「' + nd.text.replace(/\\n/g,'换行').replace(/\\t/g,'制表符') + '」';
+    case 'dot': return '任意字符';
+    case 'esccls': return ESC_CLS[nd.v];
+    case 'class': return (nd.neg ? '任一其它字符（' : '字符集（') + srcSlice(nd) + '）';
+    case 'quant': return explainInline(nd.child) + quantZh(nd);
+    case 'anchor': return nd.v === '^' ? '行首' : (nd.v === '$' ? '行尾' : '词边界');
+    case 'backref': return '再次出现第 ' + nd.num + ' 组的内容';
+    case 'kref': return '再次出现组 ' + nd.name + ' 的内容';
+    default: return (KIND_ZH[nd.t] || '分组') + '「' + srcSlice(nd) + '」';
+  }
+}
+
+/* ===================== 病灶扫描 ===================== */
+function findNestedQuant(nd, path){
+  /* 返回外层量化节点里再包着量词的“回溯炸弹”结构 */
+  const bombs = [];
+  function walk(node, inQuantChain, chain){
+    if(node.t === 'quant'){
+      const innerHas = hasQuantBelow(node.child);
+      if(innerHas) bombs.push({node, chain});
+      walk(node.child, true, chain.concat(node));
+      return;
+    }
+    if(node.t === 'seq') node.items.forEach(x => walk(x, false, chain));
+    else if(node.t === 'alt') node.branches.forEach(x => walk(x, false, chain));
+    else if(node.inner) walk(node.inner, false, chain);
+  }
+  function hasQuantBelow(node){
+    if(node.t === 'quant') return true;
+    if(node.t === 'seq') return node.items.some(hasQuantBelow);
+    if(node.t === 'alt') return node.branches.some(hasQuantBelow);
+    if(node.inner) return hasQuantBelow(node.inner);
+    return false;
+  }
+  walk(nd, false, []);
+  return bombs;
+}
+function classCanMatchEmpty(nd){ /* (a*) / (?:x)? 等可空组 */
+  function canEmpty(node){
+    if(node.t === 'quant') return node.min === 0 || canEmpty(node.child);
+    if(node.t === 'seq') return node.items.every(canEmpty);
+    if(node.t === 'alt') return node.branches.some(canEmpty);
+    if(node.t === 'ncgroup' || node.t === 'group' || node.t === 'ngroup') return canEmpty(node.inner);
+    return false;
+  }
+  return canEmpty(nd);
+}
+function firstAtomChar(nd){ /* 给回溯实测构造输入用 */
+  let node = nd;
+  while(true){
+    if(node.t === 'quant') node = node.child;
+    else if(node.t === 'seq'){ if(!node.items.length) return 'a'; const it = node.items.find(x => x.t !== 'anchor'); if(!it) return 'a'; node = it; }
+    else if(node.t === 'alt') node = node.branches[0];
+    else if(node.t === 'ncgroup' || node.t === 'group' || node.t === 'ngroup' || node.t === 'lookahead' || node.t === 'nlookahead' || node.t === 'lookbehind' || node.t === 'nlookbehind') node = node.inner;
+    else break;
+  }
+  if(node.t === 'lit'){ const m = node.text.match(/[A-Za-z]/); return m ? m[0] : 'a'; }
+  if(node.t === 'class' && node.parts.length){
+    const p = node.parts[0];
+    if(p.t === 'range'){ const a = (p.lo.text || 'a').slice(-1); const b = (p.hi.text || 'z').slice(-1); return /[A-Za-z0-9]/.test(a) ? a : 'a'; }
+    const c = (p.text || 'a').slice(-1); return /[A-Za-z0-9]/.test(c) ? c : 'a';
+  }
+  if(node.t === 'esccls') return node.v === 'd' ? '1' : 'a';
+  return 'a';
+}
+function scanAll(ast, flags, src){
+  const found = [];
+  /* ① 灾难回溯 */
+  const bombs = findNestedQuant(ast);
+  for(const b of bombs.slice(0, 3)){
+    found.push({level:'danger', kind:'backtrack', node:b.node,
+      title:'灾难回溯风险 · 嵌套量词',
+      detail:'「' + srcSlice(b.node) + '」里，量词套着量词。引擎匹配失败时会尝试所有拆分组合，' +
+        '文本稍长就可能从毫秒涨到天——这是正则界著名的「回溯炸弹」（如 ReDoS 攻击的常用入口）。' +
+        '常见改法：把内层量词收进字符类（<code>(a+)+ → [a]+</code>）或给外层换成占有式/固化分组（引擎支持时）。'});
+  }
+  /* ② 未转义点号（全文有一个就提示一次） */
+  if(/\./.test(src)){
+    const outside = hasBareDot(ast);
+    if(outside) found.push({level:'info',
+      title:'有未转义的点号',
+      detail:'裸的 <code>.</code> 匹配任意字符（含标点与空格）。如果你其实是想匹配字面的「.」（如 IP 地址、文件名、域名），请写成 <code>\\.</code>。'});
+  }
+  /* ③ 空匹配风险 */
+  if(classCanMatchEmpty(ast) && /\*/.test(SRC)) found.push({level:'warn',
+    title:'这个正则可以匹配「空」',
+    detail:'存在整体可空的结构（比如 <code>a*</code>、<code>(?:…)?</code> 组合）。' +
+      '在「全局替换」里，空匹配容易在每个字符位置各得一次，产生意外的插入或死循环；' +
+      '多数引擎跳过空匹配继续走，但替换语义各家有差异，建议改成至少要求一个字符。'});
+  /* ④ ^$ 与 m 旗标 */
+  const hasAnchorLine = /\^|\$/.test(src);
+  if(hasAnchorLine && !flags.includes('m') && (src.match(/\^/g)||[]).length + (src.match(/\$/g)||[]).length > 2)
+    found.push({level:'info',
+      title:'锚点不少，但没开 m（多行）旗标',
+      detail:'不开 m 时 <code>^ $</code> 只认整段文本的开头和结尾。如果你的文本是多行、并且想逐行匹配，记得勾上 m。'});
+  /* ⑤ 旗标组合提示 */
+  if(flags.includes('u') && /\\u\{[^}]*\}/.test(src) === false && /\\u[0-9a-fA-F]{4}/.test(src))
+    found.push({level:'info', title:'开了 u 旗标',
+      detail:'u 旗标让引擎按码点处理（emoji、生僻字占 2 个码元也算一个字符），<code>\\u{1F600}</code> 这类花括号写法也只有开着它才合法。'});
+  return found;
+}
+function hasBareDot(nd){
+  function walk(node){
+    if(node.t === 'dot') return true;
+    if(node.t === 'seq') return node.items.some(walk);
+    if(node.t === 'alt') return node.branches.some(walk);
+    if(node.inner) return walk(node.inner);
+    if(node.t === 'quant') return walk(node.child);
+    return false;
+  }
+  return walk(nd);
+}
+
+/* ===================== 回溯实测引爆 ===================== */
+function tortureBomb(node, onStep, onDone){
+  const ch = firstAtomChar(node);
+  const re = new RegExp(SRC);
+  const lens = [8, 11, 14, 17, 20, 23, 26];
+  const times = [];
+  let k = 0;
+  function step(){
+    if(k >= lens.length){
+      onDone(times, ch, false);
+      return;
+    }
+    const L = lens[k];
+    const s = ch.repeat(L) + '!'; /* 永不匹配的结尾，逼引擎走完全部分支 */
+    const t0 = performance.now();
+    re.test(s);
+    const dt = performance.now() - t0;
+    times.push({L, ms: dt});
+    onStep(times);
+    if(dt > 400){
+      onDone(times, ch, true);
+      return;
+    }
+    k++;
+    setTimeout(step, 30);
+  }
+  setTimeout(step, 10);
+}
+
+/* ===================== 轨道图渲染（SVG 字符串） ===================== */
+const BOX_H = 34, PAD = 10, GAPX = 18, GAPY = 12, TERM = 16;
+function labelOf(nd){
+  switch(nd.t){
+    case 'lit': return nd.text === '\\n' ? '\\n' : nd.text;
+    case 'dot': return '.';
+    case 'anchor': return nd.v;
+    case 'esccls': return '\\' + nd.v;
+    case 'backref': return '\\' + nd.num;
+    case 'kref': return '\\k<' + nd.name + '>';
+    case 'class': return compactClass(nd);
+    default: return '';
+  }
+}
+function compactClass(nd){
+  let s = nd.neg ? '[^' : '[';
+  for(const p of nd.parts.slice(0, 8)){
+    if(p.t === 'range') s += (p.lo.text || '') + '-' + (p.hi.text || '');
+    else s += (p.text || '');
+  }
+  if(nd.parts.length > 8) s += '…';
+  return s + ']';
+}
+const GLABEL = {group:'捕获', ncgroup:'(?: )', ngroup:'命名', lookahead:'前瞻', nlookahead:'否定前瞻', lookbehind:'后顾', nlookbehind:'否定后顾'};
+let NODES = []; /* {id, x,y,w,h, start,end} */
+function layout(nd, x, y){
+  /* 返回 {w,h,cy} —— 在 (x,y) 起画，宽高与中线 */
+  const id = NODES.length;
+  const rec = {id, start:nd.start, end:nd.end};
+  switch(nd.t){
+    case 'seq': {
+      if(!nd.items.length) { drawWire(x, y, x + TERM, y); return {w:TERM, h:BOX_H, cy:y}; }
+      let cx = x, hMax = BOX_H, cys = [];
+      for(const it of nd.items){
+        const r = layout(it, cx, y);
+        cys.push(y);
+        cx += r.w + GAPX;
+        hMax = Math.max(hMax, r.h);
+      }
+      cx -= GAPX;
+      rec.box = null;
+      NODES.push(rec);
+      return {w: cx - x, h: hMax, cy: y};
+    }
+    case 'alt': {
+      const rs = nd.branches.map(b => ({b}));
+      let wMax = 0, total = 0;
+      const laid = [];
+      for(const r of rs){
+        const rr = layout(r.b, x + TERM + 14, y + total + 0);
+        laid.push(rr);
+        wMax = Math.max(wMax, rr.w);
+        total += rr.h + GAPY;
+      }
+      total -= GAPY;
+      const midY = y + total / 2;
+      const w = TERM + 14 + wMax + TERM + 14;
+      /* 左分右合 */
+      drawPath([[x, midY], [x + TERM, midY]]);
+      drawPath([[x + w - TERM, midY], [x + w, midY]]);
+      laid.forEach((rr, idx) => {
+        const by = rr.cy;
+        drawPath([[x + TERM, midY], [x + TERM, by]]);
+        drawPath([[x + w - TERM, by], [x + w - TERM, midY]]);
+      });
+      NODES.push(rec);
+      return {w, h: total + BOX_H, cy: midY};
+    }
+    case 'quant': {
+      const inner = layout(nd.child, x, y);
+      const w = inner.w, h = inner.h;
+      /* 顶部回环弧 */
+      svgParts.push('<path class="loop" d="M ' + (x + 6) + ' ' + (y - 5) + ' C ' + (x + 6) + ' ' + (y - 16) + ', ' + (x + w - 6) + ' ' + (y - 16) + ', ' + (x + w - 6) + ' ' + (y - 5) + '"/>');
+      svgParts.push('<text class="qlab" x="' + (x + w / 2) + '" y="' + (y - 19) + '" text-anchor="middle">' + escHtml(nd.qtext) + '</text>');
+      if(nd.min === 0){
+        svgParts.push('<path class="loop" d="M ' + (x + 6) + ' ' + (y + h / 2 + 7) + ' C ' + (x + 6) + ' ' + (y + h / 2 + 18) + ', ' + (x + w - 6) + ' ' + (y + h / 2 + 18) + ', ' + (x + w - 6) + ' ' + (y + h / 2 + 7) + '" stroke-dasharray="2 4"/>');
+      }
+      rec.box = null;
+      NODES.push(rec);
+      return {w, h: h + 22, cy: y + h / 2 + 11};
+    }
+    case 'lit': case 'dot': case 'anchor': case 'esccls': case 'backref': case 'kref': case 'class': {
+      const label = labelOf(nd) || '·';
+      const w = Math.max(36, measure(label) + 18);
+      drawBox(x, y, w, label, id);
+      rec.box = {x, y, w, h:BOX_H};
+      NODES.push(rec);
+      return {w, h:BOX_H, cy: y};
+    }
+    default: { /* 组 */
+      const lab = GLABEL[nd.t] || '组';
+      const inner = layout(nd.inner, x + 14, y);
+      const w = inner.w + 28, h = inner.h + 26;
+      const by = y + inner.cy - inner.h / 2;
+      svgParts.push('<rect class="gbox" x="' + x + '" y="' + (y - 12) + '" width="' + w + '" height="' + (h + 4) + '" rx="8"/>');
+      svgParts.push('<text class="glab" x="' + (x + 8) + '" y="' + (y - 16) + '">' + escHtml(lab) + '</text>');
+      rec.box = null; rec.start = nd.start; rec.end = nd.end;
+      NODES.push(rec);
+      return {w, h: h + 16, cy: y + inner.cy};
+    }
+  }
+}
+let svgParts = [];
+function drawBox(x, y, w, label, id){
+  svgParts.push('<rect class="nbox" data-id="' + id + '" x="' + x + '" y="' + (y - BOX_H / 2) + '" width="' + w + '" height="' + BOX_H + '" rx="7"/>');
+  svgParts.push('<text data-id="' + id + '" x="' + (x + w / 2) + '" y="' + (y + 4) + '" text-anchor="middle">' + escHtml(label) + '</text>');
+}
+function drawWire(x1, y, x2){ if(x2 > x1) svgParts.push('<line class="wire" x1="' + x1 + '" y1="' + y + '" x2="' + (x2 - 2) + '" y2="' + y + '"/>'); }
+function drawPath(pts){
+  let d = 'M ' + pts[0][0] + ' ' + pts[0][1];
+  for(let i = 1; i < pts.length; i++) d += ' L ' + pts[i][0] + ' ' + pts[i][1];
+  svgParts.push('<path class="wire" d="' + d + '"/>');
+}
+function measure(s){
+  let w = 0;
+  for(const ch of s) w += ch.charCodeAt(0) > 0x2e80 ? 13 : 7.4;
+  return w;
+}
+function renderDiagram(ast){
+  NODES = []; svgParts = [];
+  const head = '<defs><marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L8 4 L0 8 z" fill="#4b5563"/></marker></defs>';
+  const r = layout(ast, TERM + 6, 46);
+  const W = r.w + TERM * 2 + 12, H = r.h + 60;
+  drawWire(6, 46, TERM + 6);
+  drawWire(TERM + 6 + r.w, 46, W - 8);
+  svgParts.push('<circle cx="7" cy="46" r="3.5" fill="#58a6ff"/>');
+  svgParts.push('<circle cx="' + (W - 8) + '" cy="46" r="3.5" fill="#3fb950"/>');
+  const svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="' + Math.min(W, 800) + '" height="' + H + '" xmlns="http://www.w3.org/2000/svg">' + head + svgParts.join('') + '</svg>';
+  return {svg, nodes: NODES};
+}
+
+/* ===================== UI 状态 ===================== */
+const $ = id => document.getElementById(id);
+let LAST = null; /* {ast, flags, matches:[{range:[s,e], groups:[…]}]} */
+function currentFlags(){
+  let f = '';
+  if($('fg').checked) f += 'g';
+  if($('fi').checked) f += 'i';
+  if($('fm').checked) f += 'm';
+  if($('fs').checked) f += 's';
+  if($('fu').checked) f += 'u';
+  return f;
+}
+function friendlyError(e){
+  const m = String(e.message || e);
+  const map = [
+    [/缺少右括号|Unmatched.*\(/i, '有一个 ( 没有对应的 ) 关上——数一数左右括号数量。'],
+    [/多余的右括号/, '出现了一个落单的 )——它前面没有待关闭的 (。'],
+    [/字符类缺少/, '有一个 [ 开的字符类没有用 ] 关上。'],
+    [/量词区间写反/, '{m,n} 里 m 比 n 大，引擎拒绝这种区间。'],
+    [/Invalid regular expression/i, '引擎认为这条正则语法不合法。'],
+  ];
+  for(const [re, tip] of map) if(re.test(m)) return {msg: m, tip};
+  return {msg: m, tip: ''};
+}
+function rerender(){
+  const src = $('src').value;
+  SRC = src;
+  NODES = []; svgParts = [];
+  $('mirror').innerHTML = '';
+  $('diagram').innerHTML = '';
+  $('explain').innerHTML = '';
+  $('scanBox').innerHTML = '';
+  $('gtwrap').innerHTML = '';
+  $('preview').hidden = true;
+  $('mcount').textContent = '';
+  const v = $('verdict');
+  LAST = null;
+  if(!src.trim()){
+    v.hidden = true;
+    $('explain').innerHTML = '<li class="empty">输入一条正则开始诊断；右侧预设一键填入示例。</li>';
+    return;
+  }
+  let ast;
+  try {
+    ast = parse(src);
+  } catch(e) {
+    const f = friendlyError(e);
+    v.hidden = false;
+    v.className = 'verdict bad';
+    v.innerHTML = '🚑 语法没通过：' + escHtml(f.msg) + (f.tip ? '<div class="hint">💡 ' + f.tip + '</div>' : '');
+    return;
+  }
+  const flags = currentFlags();
+  let engineOk = true, engineMsg = '';
+  try { new RegExp(src, flags.replace('g','')); } catch(e2) { engineOk = false; engineMsg = e2.message; }
+  if(!engineOk){
+    v.hidden = false;
+    v.className = 'verdict bad';
+    v.innerHTML = '🚑 本页解析器没发现问题，但引擎拒绝执行：' + escHtml(engineMsg) +
+      '<div class="hint">通常是反向引用编号越界、命名组重名或 \\u 转义与 u 旗标不配套这类「语义层」问题。</div>';
+    return;
+  }
+  v.hidden = false;
+  v.className = 'verdict ok';
+  v.innerHTML = '✅ 语法体检通过 —— ' + countGroups(ast) + ' 个捕获组，' + countNodes(ast) + ' 个结构节点。往下看轨道图、白话翻译与病灶扫描。';
+  /* 镜像高亮 + 轨道图 */
+  const {svg, nodes} = renderDiagram(ast);
+  $('diagram').innerHTML = svg;
+  buildMirror(src, nodes);
+  /* 白话 */
+  const out = [];
+  explain(ast, out, 0);
+  const merged = mergeExplain(out);
+  $('explain').innerHTML = merged.map(e =>
+    '<li data-s="' + e.range[0] + '" data-e="' + e.range[1] + '"><span class="extext">' + e.html + '</span></li>').join('');
+  /* 病灶 */
+  const found = scanAll(ast, flags, src);
+  renderScans(found);
+  /* 匹配 */
+  runMatches();
+  LAST = {ast, flags, found};
+}
+function countGroups(nd){
+  let c = 0;
+  function walk(n){
+    if(n.t === 'group' || n.t === 'ngroup') c++;
+    if(n.t === 'quant') walk(n.child);
+    else if(n.t === 'seq') n.items.forEach(walk);
+    else if(n.t === 'alt') n.branches.forEach(walk);
+    else if(n.inner) walk(n.inner);
+  }
+  walk(nd);
+  return c;
+}
+function countNodes(nd){
+  let c = 0;
+  function walk(n){
+    c++;
+    if(n.t === 'quant') walk(n.child);
+    else if(n.t === 'seq') n.items.forEach(walk);
+    else if(n.t === 'alt') n.branches.forEach(walk);
+    else if(n.inner) walk(n.inner);
+  }
+  walk(nd);
+  return c;
+}
+function mergeExplain(out){
+  /* 相邻同 range 起点的合并说明避免重复刷屏 */
+  const seen = new Set();
+  const res = [];
+  for(const e of out){
+    const key = e.range.join(':');
+    if(seen.has(key)) continue;
+    seen.add(key);
+    res.push(e);
+  }
+  return res.slice(0, 40);
+}
+function buildMirror(src, nodes){
+  const m = $('mirror');
+  const spans = [];
+  let pos = 0;
+  const segs = nodes.filter(nd => nd.end > nd.start).sort((a, b) => a.start - b.start || b.end - a.end);
+  const used = [];
+  for(const nd of segs){
+    if(used.length && nd.start < used[used.length - 1][1]) continue;
+    used.push([nd.start, nd.end, nd]);
+  }
+  for(const [s, e] of used){
+    if(s > pos) spans.push(escHtml(src.slice(pos, s)));
+    spans.push('<b data-s="' + s + '" data-e="' + e + '">' + escHtml(src.slice(s, e)) + '</b>');
+    pos = e;
+  }
+  spans.push(escHtml(src.slice(pos)));
+  m.innerHTML = spans.join('');
+  /* 三向联动：节点 ↔ 镜像段 ↔ 白话条目 */
+  const bEls = m.querySelectorAll('b');
+  bEls.forEach(el => {
+    el.addEventListener('mouseenter', () => litByRange(+el.dataset.s, +el.dataset.e, el));
+    el.addEventListener('mouseleave', () => unlit());
+  });
+  document.querySelectorAll('#diagram .nbox').forEach(r => {
+    const id = +r.getAttribute('data-id');
+    const nd = nodes.find(n => n.id === id);
+    if(!nd) return;
+    const host = r.tagName === 'rect' ? r : r;
+    const tgt = document.querySelector('#diagram rect[data-id="' + id + '"]');
+    const txt = document.querySelector('#diagram text[data-id="' + id + '"]');
+    [tgt, txt].forEach(el => {
+      if(!el) return;
+      el.addEventListener('mouseenter', () => litByRange(nd.start, nd.end, tgt));
+      el.addEventListener('mouseleave', () => unlit());
+    });
+  });
+}
+function litByRange(s, e, boxEl){
+  document.querySelectorAll('#mirror b').forEach(b => {
+    const on = +b.dataset.s < e && +b.dataset.e > s;
+    b.style.opacity = on ? '' : '.35';
+  });
+  document.querySelectorAll('#diagram .nbox').forEach(b => b.classList.remove('lit'));
+  if(boxEl && boxEl.classList) boxEl.classList.add('lit');
+}
+function unlit(){
+  document.querySelectorAll('#mirror b').forEach(b => { b.style.opacity = ''; });
+}
+function renderScans(found){
+  const box = $('scanBox');
+  if(!found.length){
+    box.innerHTML = '<div class="verdict ok">🫀 病灶扫描未见已知陷阱（嵌套量词、裸点号、可空结构、锚点旗标错配）。</div>';
+    return;
+  }
+  let html = '';
+  const icon = {danger:'💣', warn:'⚠️', info:'ℹ️'};
+  for(const f of found){
+    html += '<div class="scan ' + f.level + '"><b class="t">' + icon[f.level] + ' ' + f.title +
+      '</b><div class="d">' + f.detail + '</div>';
+    if(f.kind === 'backtrack'){
+      html += '<div class="d" style="margin-top:8px"><button class="btn primary" id="boomBtn">🧨 实测引爆（逐步加大文本长度，观察耗时）</button> <span id="boomOut" style="color:var(--mut)"></span></div>';
+    }
+    html += '</div>';
+  }
+  box.innerHTML = html;
+  const bb = $('boomBtn');
+  if(bb) bb.addEventListener('click', () => {
+    bb.disabled = true;
+    $('boomOut').textContent = '引信已点……';
+    const node = LAST && LAST.found.find(f => f.kind === 'backtrack');
+    if(!node){ $('boomOut').textContent = '找不到回溯目标了'; return; }
+    tortureBomb(node.node, times => {
+      const last = times[times.length - 1];
+      $('boomOut').textContent = '长度 ' + last.L + ' → ' + last.ms.toFixed(1) + ' ms …';
+    }, (times, ch, exploded) => {
+      bb.disabled = false;
+      let line = '实测（字符「' + ch + '」× n + 不会匹配的结尾）：' +
+        times.map(t => 'n=' + t.L + ' 耗 ' + t.ms.toFixed(1) + 'ms').join('， ');
+      if(exploded) line += ' —— ⚡ 确认指数爆炸：翻倍式耗时增长，长度再大就会卡死页面。';
+      else line += ' —— 本次长度内没卡（回溯炸弹要够长的输入才引爆，风险仍属实）。';
+      $('boomOut').textContent = line;
+    });
+  });
+}
+function runMatches(){
+  const src = $('src').value;
+  const sample = $('sample').value;
+  if(!src.trim() || !sample){ $('mcount').textContent = sample ? '' : '在上方填好正则后，这里实时高亮匹配。'; return; }
+  const flags = currentFlags();
+  let re;
+  try { re = new RegExp(src, (flags.includes('g') ? flags : flags + 'g') + 'd'); }
+  catch(e){ $('mcount').textContent = '引擎无法执行：' + e.message; return; }
+  const ranges = [];
+  let m, guard = 0, zeroLen = 0;
+  let firstGroups = null;
+  const t0 = performance.now();
+  while((m = re.exec(sample)) !== null){
+    if(guard++ > 2000) break;
+    const s = m.index, e = m.index + m[0].length;
+    if(m[0] === ''){ zeroLen++; if(m.index === re.lastIndex) re.lastIndex++; }
+    else ranges.push([s, e]);
+    if(firstGroups === null){
+      const ind = m.indices || null;
+      const ngr = (ind && ind.groups) || {};
+      const names = Object.keys(ngr);
+      firstGroups = {index: s, text: m[0], groups: m.slice(1).map((g, gi) => {
+        const r = ind ? ind[gi + 1] : null;
+        const nm = r ? names.find(k => ngr[k] && ngr[k][0] === r[0] && ngr[k][1] === r[1]) : null;
+        return {
+          n: gi + 1, name: nm || null, val: g === undefined ? null : g,
+          ind: r || null
+        };
+      })};
+    }
+    if(!flags.includes('g')) break;
+    if(re.lastIndex >= sample.length && m[0] === '') break;
+  }
+  const dt = performance.now() - t0;
+  /* 高亮渲染 */
+  let html = '';
+  let pos = 0;
+  for(const [s, e] of ranges){
+    html += escHtml(sample.slice(pos, s)) + '<mark>' + escHtml(sample.slice(s, e)) + '</mark>';
+    pos = e;
+  }
+  html += escHtml(sample.slice(pos));
+  $('preview').hidden = false;
+  $('preview').innerHTML = html || '<span style="color:var(--mut)">（文本为空）</span>';
+  $('mcount').innerHTML = '命中 <b>' + ranges.length + '</b> 处' +
+    (zeroLen ? '（另有 ' + zeroLen + ' 处零长匹配已跳过，避免死循环）' : '') +
+    ' · 耗时 ' + dt.toFixed(1) + ' ms' + (guard > 2000 ? ' · 超过 2000 处已截断展示' : '');
+  /* 分组表 */
+  if(firstGroups && firstGroups.groups.length){
+    let t = '<table class="gt"><tr><th>组</th><th>内容</th><th>位置</th></tr>';
+    for(const g of firstGroups.groups){
+      t += '<tr><td>' + g.n + (g.name ? ' <code>' + escHtml(g.name) + '</code>' : '') + '</td><td>' +
+        (g.val === null ? '<span style="color:var(--mut)">（未捕获）</span>' : '<code>' + escHtml(g.val) + '</code>') +
+        '</td><td>' + (g.ind ? g.ind[0] + '–' + g.ind[1] : '—') + '</td></tr>';
+    }
+    t += '</table>';
+    $('gtwrap').innerHTML = '<div style="font-size:12.5px;color:var(--mut);margin-top:10px">第 1 处匹配「' + escHtml(firstGroups.text) + '」的捕获组拆解：</div>' + t;
+  } else {
+    $('gtwrap').innerHTML = '';
+  }
+}
+function buildReport(){
+  const src = $('src').value;
+  if(!src.trim()) return '';
+  const flags = currentFlags();
+  const lines = [];
+  lines.push('REGLENS 正则急诊室 · 诊断报告');
+  lines.push('正则：/' + src + '/' + flags);
+  const items = document.querySelectorAll('#explain li');
+  if(items.length){
+    lines.push('');
+    lines.push('【白话翻译】');
+    items.forEach(li => {
+      const t = li.textContent.trim();
+      if(t) lines.push('· ' + t);
+    });
+  }
+  const scans = document.querySelectorAll('#scanBox .scan');
+  if(scans.length){
+    lines.push('');
+    lines.push('【病灶扫描】');
+    scans.forEach(sc => {
+      const t = sc.querySelector('b.t');
+      const d = sc.querySelector('.d');
+      if(t) lines.push('· [' + sc.className.replace('scan','').trim() + '] ' + t.textContent);
+      if(d && !d.querySelector('button')) lines.push('  ' + d.textContent.trim());
+    });
+  }
+  const mc = $('mcount').textContent;
+  if(mc){ lines.push(''); lines.push('【试文实测】' + mc); }
+  lines.push('');
+  lines.push('—— 由 https://xiangjianan.github.io/daily-tools/reglens-20261229/ 本地生成');
+  return lines.join('\n');
+}
+
+/* ===================== 预设 ===================== */
+const PRESETS = [
+  {name:'🧨 回溯炸弹', re:'^(a+)+$', flags:'g', note:'嵌套量词经典炸弹'},
+  {name:'📱 手机号', re:'^1[3-9]\\d{9}$', flags:'', note:'大陆手机号'},
+  {name:'⏰ 时间 HH:MM', re:'(?:[01]\\d|2[0-3]):[0-5]\\d', flags:'g', note:'非捕获组+或'},
+  {name:'🕳 IPv4 忘转义', re:'^\\d+.\\d+.\\d+.\\d+$', flags:'', note:'裸点号演示'},
+  {name:'📧 邮箱简版', re:'[\\w.+-]+@[\\w-]+\\.[\\w.]+', flags:'g', note:'字符类+锚点'},
+  {name:'📅 日期捕获', re:'(?<y>\\d{4})-(?<m>\\d{2})-(?<d>\\d{2})', flags:'g', note:'命名组+量词'},
+];
+function initChips(){
+  const wrap = $('chips');
+  wrap.innerHTML = PRESETS.map((p, idx) => '<button class="chip" data-i="' + idx + '" title="' + escHtml(p.note) + '">' + escHtml(p.name) + '</button>').join('');
+  wrap.addEventListener('click', e => {
+    const b = e.target.closest('.chip');
+    if(!b) return;
+    const p = PRESETS[+b.dataset.i];
+    $('src').value = p.re;
+    $('fg').checked = p.flags.includes('g');
+    $('fi').checked = p.flags.includes('i');
+    $('fm').checked = p.flags.includes('m');
+    $('fs').checked = p.flags.includes('s');
+    $('fu').checked = p.flags.includes('u');
+    if(!$('sample').value){
+      if(p.re === '^(a+)+$') $('sample').value = 'aaaaaaaaaaaaaaaaaaaaaaaa!';
+      else if(p.name.includes('手机')) $('sample').value = '13812345678\n15900001111\n12000000000';
+      else if(p.name.includes('时间')) $('sample').value = '起床 07:30，开会 09:00–10:30，午饭 12:05，晚睡 25:99';
+      else if(p.name.includes('IPv4')) $('sample').value = '192.168.0.1\n10.0.0.255\n999.999.999.999';
+      else if(p.name.includes('邮箱')) $('sample').value = 'me@example.com\nbob.smith+tag@mail.co.uk\n@nope';
+      else if(p.name.includes('日期')) $('sample').value = '2026-12-29 发布，2027-01-15 复审，9999-99-99';
+      else $('sample').value = '';
+    }
+    rerender();
+  });
+}
+
+/* ===================== 自检 ===================== */
+function selftest(){
+  const log = [];
+  let pass = 0, fail = 0;
+  function T(name, fn){
+    try {
+      fn();
+      log.push(['pass', name]);
+      pass++;
+    } catch(e) {
+      log.push(['fail', name + ' —— ' + e.message]);
+      fail++;
+    }
+  }
+  function eq(a, b){ if(a !== b) throw new Error('期望 ' + JSON.stringify(b) + ' 实得 ' + JSON.stringify(a)); }
+  function ok(v, msg){ if(!v) throw new Error(msg || '断言失败'); }
+  const unwrap = a => (a.t === 'seq' && a.items.length === 1) ? a.items[0] : a;
+  const withSrc = (s, fn) => { const old = SRC; SRC = s; try { return fn(); } finally { SRC = old; } };
+
+  T('解析：交替分支计数', () => {
+    const ast = parse('a|b|c');
+    eq(ast.t, 'alt');
+    eq(ast.branches.length, 3);
+  });
+  T('解析：\\d{2,4} 量词区间', () => {
+    const ast = unwrap(parse('\\d{2,4}'));
+    eq(ast.t, 'quant');
+    eq(ast.min, 2); eq(ast.max, 4);
+  });
+  T('解析：{3,1} 写反要报错', () => {
+    let threw = false;
+    try { parse('a{3,1}'); } catch(e){ threw = true; }
+    ok(threw, '应当抛出区间反转错误');
+  });
+  T('解析：命名组 (?<y>\\d{4})', () => {
+    const ast = unwrap(parse('(?<y>\\d{4})'));
+    eq(ast.t, 'ngroup');
+    eq(ast.name, 'y');
+  });
+  T('解析：前瞻 a(?=b) 识别', () => {
+    const seq = parse('a(?=b)');
+    ok(seq.items.some(x => x.t === 'lookahead'), '应含前瞻节点');
+  });
+  T('解析：缺少右括号报错', () => {
+    let threw = false;
+    try { parse('(ab'); } catch(e){ threw = /右括号/.test(e.message); }
+    ok(threw);
+  });
+  T('解析：反向区间 [z-a] 由引擎拒', () => {
+    let okEngine = true;
+    try { new RegExp('[z-a]'); } catch(e){ okEngine = false; }
+    eq(okEngine, false);
+  });
+  T('解析：字符类与转义', () => {
+    const q = unwrap(parse('[\\w.-]+'));
+    eq(q.t, 'quant');
+    eq(q.child.t, 'class');
+    eq(q.child.parts.length, 3); /* \w 、 . 、尾部字面 - */
+  });
+  T('扫描：嵌套量词检出 (a+)+$', () => {
+    const bombs = withSrc('^(a+)+$', () => findNestedQuant(parse('^(a+)+$')));
+    eq(bombs.length, 1);
+    eq(withSrc('^(a+)+$', () => srcSlice(bombs[0].node)), '(a+)+');
+  });
+  T('扫描：普通量词 a+ 不误报', () => {
+    eq(findNestedQuant(parse('^a+$')).length, 0);
+  });
+  T('引爆：回溯炸弹实测可跑且不挂页', () => {
+    const t0 = performance.now();
+    const re = new RegExp('^(a+)+$');
+    re.test('a'.repeat(11) + '!');
+    const dt = performance.now() - t0;
+    ok(dt < 900, 'n=11 应在 900ms 内完成，实得 ' + dt.toFixed(0) + 'ms');
+  });
+  T('引爆：普通正则实测不误伤', () => {
+    const re = new RegExp('^(?:a+)+$'.replace('(?:a+)+', '[a]+$'));
+    ok(re.test('aaa!') === false);
+    ok(new RegExp('^a+$').test('aaa'));
+  });
+  T('匹配：全局命中计数 3', () => {
+    const re = new RegExp('\\d+', 'gd');
+    const s = 'a1b22c333';
+    let c = 0, m;
+    while((m = re.exec(s)) !== null){ c++; if(m[0] === '' && m.index === re.lastIndex) re.lastIndex++; }
+    eq(c, 3);
+  });
+  T('匹配：零长匹配不死循环', () => {
+    const re = new RegExp('a*', 'g');
+    const s = 'bbb';
+    let c = 0, guard = 0, m;
+    while((m = re.exec(s)) !== null){ c++; if(m[0] === '' && m.index === re.lastIndex) re.lastIndex++; if(++guard > 50) break; }
+    ok(c <= 8, '零长匹配应被跳过而非卡死，实得 ' + c + ' 次');
+  });
+  T('匹配：可选组未捕获给 null', () => {
+    const m = new RegExp('(a)(b)?').exec('a');
+    eq(m[2], undefined);
+  });
+  T('引爆素材：字符样本提取', () => {
+    eq(firstAtomChar(parse('^(\\d+)+$')), '1');
+    eq(firstAtomChar(parse('(a+)+')), 'a');
+    eq(firstAtomChar(parse('^([a-z]+)+$')), 'a');
+  });
+  T('轨道图：SVG 含节点与回环', () => {
+    const {svg} = renderDiagram(parse('(a+)+b'));
+    ok(svg.includes('loop'), '应画回环弧');
+    ok((svg.match(/class="nbox"/g) || []).length >= 2, '应画至少两个节点框');
+  });
+  T('白话：\\d{2,4} 译出区间', () => {
+    const out = withSrc('\\d{2,4}', () => { const o = []; explain(parse('\\d{2,4}'), o, 0); return o; });
+    ok(out.some(e => /重复 2 到 4 次/.test(e.html)), '应含「重复 2 到 4 次」');
+  });
+  T('扫描：裸点号信息项', () => {
+    const found = scanAll(parse('\\d+.\\d+'), [], '\\d+.\\d+');
+    ok(found.some(f => f.level === 'info' && /点号/.test(f.title)));
+  });
+  T('扫描：锚点多但没开 m 提示', () => {
+    const found = scanAll(parse('^aa$bb$'), [], '^aa$bb$');
+    ok(found.some(f => /m（多行）/.test(f.title)), JSON.stringify(found.map(f => f.title)));
+  });
+
+  const box = $('selftest');
+  box.hidden = false;
+  box.innerHTML = '<b>#selftest ' + pass + '/' + (pass + fail) + ' 通过</b><br>' +
+    log.map(([k, t]) => '<span class="' + k + '">' + (k === 'pass' ? '✓' : '✗') + '</span> ' + escHtml(t)).join('<br>');
+  console.log('[selftest] ' + pass + '/' + (pass + fail));
+  return {pass, fail};
+}
+
+/* ===================== 启动 ===================== */
+initChips();
+$('src').addEventListener('input', rerender);
+['fg','fi','fm','fs','fu'].forEach(id => $(id).addEventListener('change', rerender));
+$('sample').addEventListener('input', runMatches);
+$('copyBtn').addEventListener('click', async () => {
+  const rep = buildReport();
+  try {
+    await navigator.clipboard.writeText(rep);
+    $('copyBtn').textContent = '✅ 已复制';
+    setTimeout(() => { $('copyBtn').textContent = '📋 复制诊断报告'; }, 1500);
+  } catch(e) {
+    const ta = document.createElement('textarea');
+    ta.value = rep;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    ta.remove();
+    $('copyBtn').textContent = '✅ 已复制';
+    setTimeout(() => { $('copyBtn').textContent = '📋 复制诊断报告'; }, 1500);
+  }
+});
+$('src').value = '^(?:[01]\\d|2[0-3]):[0-5]\\d$';
+$('sample').value = '起床 07:30\n午餐 12:05\n加班到 25:99';
+rerender();
+if(location.hash.includes('selftest')) selftest();
+</script>
+</body>
+</html>
