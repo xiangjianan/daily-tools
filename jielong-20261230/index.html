@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>接龙整理台 — 微信群接龙秒变名单</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231a2332'/%3E%3Ccircle cx='10' cy='10' r='4' fill='%23ffb454'/%3E%3Ccircle cx='22' cy='16' r='4' fill='%237ee0c0'/%3E%3Ccircle cx='10' cy='22' r='4' fill='%237ec8ff'/%3E%3Cpath d='M13 12l6 2M13 20l6-2' stroke='%23aab8d0' stroke-width='2'/%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#131a26; --panel:#1a2332; --panel2:#212d40; --line:#2d3a52;
+  --ink:#e8eef7; --mut:#93a3bc; --dim:#5d6d88;
+  --acc:#7ec8ff; --ok:#7ee0c0; --warn:#ffb454; --bad:#ff7d8a;
+  --mono:"SF Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{
+  background:var(--bg);color:var(--ink);min-height:100vh;
+  font-family:-apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  line-height:1.55;
+}
+.wrap{max-width:1060px;margin:0 auto;padding:20px 16px calc(28px + env(safe-area-inset-bottom))}
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:10px 14px;margin:8px 0 4px}
+h1{font-size:22px;letter-spacing:.5px}
+h1 .dot{color:var(--acc)}
+.tag{color:var(--mut);font-size:13px}
+.priv{font-size:12px;color:var(--ok);border:1px solid rgba(126,224,192,.35);border-radius:20px;padding:2px 10px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-top:16px;align-items:start}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+.card h2{font-size:13px;color:var(--mut);font-weight:600;letter-spacing:1px;margin-bottom:10px;display:flex;align-items:center;gap:8px}
+.card h2 .num{background:var(--panel2);border:1px solid var(--line);border-radius:6px;font-family:var(--mono);font-size:11px;padding:1px 7px;color:var(--acc)}
+textarea{
+  width:100%;min-height:300px;resize:vertical;
+  background:var(--panel2);border:1px solid var(--line);border-radius:10px;
+  color:var(--ink);font-family:var(--mono);font-size:13.5px;line-height:1.7;
+  padding:12px;outline:none;
+}
+textarea:focus{border-color:var(--acc)}
+textarea::placeholder{color:var(--dim)}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+button{
+  background:var(--panel2);border:1px solid var(--line);color:var(--ink);
+  border-radius:9px;padding:7px 13px;font-size:13px;cursor:pointer;font-family:inherit;
+  transition:border-color .15s,background .15s;
+}
+button:hover{border-color:var(--acc)}
+button:active{background:#2a3850}
+.btn-acc{background:rgba(126,200,255,.14);border-color:rgba(126,200,255,.5);color:var(--acc);font-weight:600}
+.btn-ghost{border-style:dashed;color:var(--mut)}
+.hint{font-size:12px;color:var(--dim);margin-top:9px}
+.empty{color:var(--dim);font-size:13.5px;text-align:center;padding:40px 12px;border:1px dashed var(--line);border-radius:10px;margin-top:4px}
+.empty .big{font-size:30px;display:block;margin-bottom:8px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.chip{background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:6px 12px;min-width:76px}
+.chip b{display:block;font-size:19px;font-family:var(--mono);color:var(--acc)}
+.chip span{font-size:11.5px;color:var(--mut)}
+.chip.ok b{color:var(--ok)}
+.chip.warn b{color:var(--warn)}
+.alerts{margin-bottom:10px}
+.alert{border-radius:9px;padding:7px 11px;font-size:12.5px;margin-bottom:6px;border:1px solid}
+.alert.warn{background:rgba(255,180,84,.08);border-color:rgba(255,180,84,.4);color:var(--warn)}
+.alert.bad{background:rgba(255,125,138,.08);border-color:rgba(255,125,138,.4);color:var(--bad)}
+.alert.good{background:rgba(126,224,192,.07);border-color:rgba(126,224,192,.35);color:var(--ok)}
+.rows{max-height:420px;overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--panel2)}
+.rows:empty{display:none}
+.row{display:flex;align-items:center;gap:9px;padding:7px 11px;border-bottom:1px solid rgba(45,58,82,.55);font-size:13.5px}
+.row:last-child{border-bottom:none}
+.row .no{color:var(--dim);font-family:var(--mono);font-size:12px;min-width:26px;text-align:right}
+.row .nm{font-weight:600}
+.row .qt{font-family:var(--mono);font-size:12px;color:var(--acc);background:rgba(126,200,255,.1);border-radius:6px;padding:1px 7px}
+.row .qt.x1{color:var(--dim);background:none;border:1px dashed var(--line)}
+.row .nt{color:var(--mut);font-size:12.5px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row.dup{background:rgba(255,125,138,.07)}
+.row.dup .nm{color:var(--bad)}
+.row .dupmark{font-size:11px;color:var(--bad);border:1px solid rgba(255,125,138,.4);border-radius:6px;padding:0 6px;white-space:nowrap}
+.skipnote{font-size:12px;color:var(--dim);margin-top:8px}
+.stats-pre{
+  background:var(--panel2);border:1px solid var(--line);border-radius:10px;
+  font-family:var(--mono);font-size:12.5px;padding:11px;white-space:pre-wrap;word-break:break-all;color:#c7d4e8;
+}
+.export{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.toast{
+  position:fixed;left:50%;bottom:34px;transform:translateX(-50%) translateY(16px);
+  background:#0f1520;border:1px solid var(--acc);color:var(--acc);
+  padding:9px 18px;border-radius:24px;font-size:13.5px;opacity:0;pointer-events:none;
+  transition:opacity .2s,transform .2s;z-index:9;max-width:86vw;
+}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.selftest{margin-top:16px;font-family:var(--mono);font-size:12.5px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;white-space:pre-wrap;display:none}
+.selftest .pass{color:var(--ok)}
+.selftest .fail{color:var(--bad)}
+footer{margin-top:22px;font-size:12px;color:var(--dim);text-align:center}
+footer a{color:var(--mut)}
+@media(max-width:760px){
+  .grid{grid-template-columns:minmax(0,1fr)}
+  textarea{min-height:220px}
+  .rows{max-height:340px}
+  h1{font-size:19px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>接龙整理台<span class="dot">_</span></h1>
+    <span class="tag">微信群接龙消息 → 整齐名单 + 人数份数统计</span>
+    <span class="priv">🔒 全程本地解析，不上传</span>
+  </header>
+
+  <div class="grid">
+    <section class="card">
+      <h2><span class="num">① 粘贴接龙</span>原始消息</h2>
+      <textarea id="src" placeholder="把整段接龙消息原样粘进来，比如：&#10;&#10;#接龙&#10;元宵节聚餐报名&#10;1. 张三&#10;2. 李四 ×2&#10;3. 王五（帮赵六带）&#10;4. +1&#10;">&#10;</textarea>
+      <div class="tools">
+        <button id="btn-demo" class="btn-ghost">载入示例</button>
+        <button id="btn-clear" class="btn-ghost">清空</button>
+        <label style="font-size:12.5px;color:var(--mut);display:flex;align-items:center;gap:5px;cursor:pointer;margin-left:auto">
+          <input type="checkbox" id="strict" style="accent-color:var(--acc)"> 严格模式（只认带编号/份数的行）
+        </label>
+      </div>
+      <p class="hint">支持：1. / 1、/ 1) 编号、全角数字、×2 / x2 / *2 / 2份 / +1 数量、（）备注；自动跳过「#接龙」标题行与时间戳。无编号行默认也按姓名解析——粘进整段聊天记录时请勾选「严格模式」。</p>
+    </section>
+
+    <section class="card">
+      <h2><span class="num">② 名单与统计</span><span id="live-dot" style="display:none">● 已解析</span></h2>
+      <div id="out-empty" class="empty"><span class="big">🧧</span>左侧粘贴接龙内容，这里立刻出名单</div>
+      <div id="out" style="display:none">
+        <div class="chips" id="chips"></div>
+        <div class="alerts" id="alerts"></div>
+        <div class="rows" id="rows"></div>
+        <p class="skipnote" id="skipnote" style="display:none"></p>
+        <div class="stats-pre" id="statstext" style="display:none"></div>
+        <div class="export">
+          <button id="btn-copy-list" class="btn-acc">复制整齐名单</button>
+          <button id="btn-copy-stats">复制统计文本</button>
+          <button id="btn-csv">下载 CSV</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="selftest" id="selftest"></div>
+
+  <footer>接龙整理台 · daily-tools #108 · 纯前端单文件，数据不出浏览器 · <a href="https://github.com/xiangjianan/daily-tools/tree/main/jielong-20261230">源码</a></footer>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+/* ================= 纯函数解析核心（显式传参，无全局依赖） ================= */
+
+// 全角数字转半角
+function toHalf(s){ return s.replace(/[０-９]/g, function(c){ return String.fromCharCode(c.charCodeAt(0)-65248); }); }
+
+// 判断是否应跳过的行：接龙标题、分隔线、纯时间戳、温馨提示
+function isSkippable(line){
+  var t = line.trim();
+  if (!t) return true;
+  if (/^#?\s*接龙/.test(t)) return true;                       // "#接龙" / "接龙"
+  if (/^[-—─\s]+$/.test(t)) return true;                       // 分隔线
+  if (/^\d{1,2}:\d{2}(:\d{2})?$/.test(t)) return true;         // 纯时间戳
+  if (/^(温馨提示|请勿|请大家|截止|统计|报名(名单|情况)|以上是|共\s*\d+\s*人)/.test(t)) return true;
+  if (/[（(]?(点击|长按|扫码|复制)[）)]?$/.test(t)) return true; // UI 提示残留
+  return false;
+}
+
+// 从正文里提取数量：×2 / x2 / *2 / 2份 / 结尾 +N（=本人多带 N 位）；找不到返回 1
+function extractQty(s){
+  var m = s.match(/[×xX✕＊*]\s*(\d{1,3})/);
+  if (m) return parseInt(m[1],10);
+  m = s.match(/(\d{1,3})\s*份/);
+  if (m) return parseInt(m[1],10);
+  m = s.match(/\+\s*(\d{1,3})\s*$/);
+  if (m) return parseInt(m[1],10) + 1;   // "张三 +1" = 张三带 1 位朋友
+  return 1;
+}
+
+// 是否带明显的份数记号（用于标题行判定）
+function hasQtyMark(s){
+  return /[×xX✕＊*]\s*\d|(\d{1,3})\s*份|\+\s*\d/.test(s);
+}
+
+// 是否以数字编号开头（半角/全角）
+function isNumbered(s){
+  return /^\d{1,3}\s*[.、．)）:：>》]/.test(s);
+}
+
+// 提取括号/引号备注，返回 {note, rest}
+function extractNote(s){
+  var note = '';
+  var rest = s
+    .replace(/[（(]([^（）()]*)[）)]/g, function(_, inner){ note += (note? '；':'') + inner.trim(); return ' '; })
+    .replace(/[「“"]([^「”"]*)[」”"]/g, function(_, inner){ note += (note? '；':'') + inner.trim(); return ' '; });
+  return { note: note.trim(), rest: rest };
+}
+
+// 解析单行 → {name, qty, note} 或 null（无法识别）
+function parseRow(rawLine){
+  var line = toHalf(rawLine.trim());
+  line = line.replace(/^\d{1,3}\s*[.、．)）:：>》-]\s*/, '');   // 去编号
+  var solo = line.match(/^[＋+]\s*(\d{1,3})\s*$/);              // 整行 "+1"/"+2" = 朋友代接
+  if (solo) return { name:'朋友', qty: parseInt(solo[1],10), note:'' };
+  if (!line) return null;
+  var ne = extractNote(line);
+  var body = ne.rest.replace(/\s+/g, ' ').trim();
+  // 括号没配对时残余文本并入备注
+  var bi = body.search(/[（(]/);
+  if (bi > -1){
+    var tail = body.slice(bi+1).replace(/[）)]$/,'').trim();
+    if (tail) ne.note = (ne.note? ne.note+'；':'') + tail;
+    body = body.slice(0, bi);
+  }
+  var qty = extractQty(body);
+  var qtyTok = body.match(/[×xX✕＊*]\s*\d{1,3}|(\d{1,3})\s*份|\+\s*\d{1,3}\s*$/);
+  if (qtyTok) body = body.replace(qtyTok[0], ' ').replace(/\s+/g,' ').trim();
+  if (!body) body = '朋友';                                     // 只剩备注的行 = 代朋友接
+  body = body.replace(/^[~\-–—\s]+|[~\-–—\s]+$/g, '');
+  if (!body) return null;
+  return { name: body, qty: qty, note: ne.note };
+}
+
+// 判断 i 行起 3 行内是否出现编号行（标题行前瞻）
+function numberedAhead(lines, i){
+  for (var j=i+1, seen=0; j<lines.length && seen<3; j++){
+    var t = toHalf(lines[j].trim());
+    if (!t) continue;
+    if (isSkippable(lines[j])) continue;
+    seen++;
+    if (isNumbered(t)) return true;
+  }
+  return false;
+}
+
+// 整段解析：返回 {rows, skipped:[{line,reason}], merged}
+// strict=true 时只认带编号或份数记号的行（适合整段聊天记录里捞名单）
+function parseAll(text, strict){
+  var lines = text.split(/\r?\n/);
+  var rows = [], skipped = [], seen = {}, merged = 0, started = false;
+  for (var i=0;i<lines.length;i++){
+    var raw = lines[i];
+    if (isSkippable(raw)){ if(raw.trim()) skipped.push({line:raw.trim(), reason:'标题/提示'}); continue; }
+    var half = toHalf(raw.trim());
+    var marked = isNumbered(half) || hasQtyMark(half);
+    if (!started && !marked && numberedAhead(lines, i)){
+      skipped.push({line:raw.trim(), reason:'接龙标题'}); continue;   // 编号名单前的说明行 = 标题
+    }
+    if (started && !marked && /截止|地点|费用|时间[:：]|联系|交费|收款/.test(half)){
+      skipped.push({line:raw.trim(), reason:'说明行'}); continue;
+    }
+    if (strict && !marked){
+      skipped.push({line:raw.trim(), reason:'非编号行'}); continue;
+    }
+    var r = parseRow(raw);
+    if (!r){ skipped.push({line:raw.trim(), reason:'无法识别'}); continue; }
+    started = true;
+    var key = r.name.replace(/\s+/g,'');
+    if (seen[key] !== undefined){
+      // 同名：合并数量并标记
+      var prev = seen[key];
+      rows[prev].qty += r.qty;
+      rows[prev].dup = true;
+      if (r.note) rows[prev].note = (rows[prev].note? rows[prev].note+'；':'') + r.note;
+      merged++;
+    } else {
+      seen[key] = rows.length;
+      rows.push({ name:r.name, qty:r.qty, note:r.note, dup:false });
+    }
+  }
+  return { rows:rows, skipped:skipped, merged:merged };
+}
+
+/* ================= 渲染 ================= */
+function fmtList(rows){
+  var out = [];
+  for (var i=0;i<rows.length;i++){
+    var r = rows[i];
+    var seg = (i+1) + '. ' + r.name + (r.qty>1 ? ' ×'+r.qty : '') + (r.note? '（'+r.note+'）' : '');
+    out.push(seg);
+  }
+  return out.join('\n');
+}
+function fmtStats(parsed){
+  var people = parsed.rows.length;
+  var total = 0;
+  for (var i=0;i<parsed.rows.length;i++) total += parsed.rows[i].qty;
+  var s = '接龙统计\n';
+  s += '人数：' + people + '\n';
+  s += '总份数：' + total + '\n';
+  if (parsed.merged) s += '同名合并：' + parsed.merged + ' 处（数量已累加）\n';
+  if (parsed.skipped.length) s += '跳过非名单行：' + parsed.skipped.length + ' 行\n';
+  return s;
+}
+function render(parsed){
+  var has = parsed.rows.length > 0;
+  document.getElementById('out-empty').style.display = has ? 'none' : 'block';
+  document.getElementById('out').style.display = has ? 'block' : 'none';
+  document.getElementById('live-dot').style.display = has ? 'inline' : 'none';
+  if (!has) return;
+  var people = parsed.rows.length, total = 0, dupn = 0, guests = 0;
+  for (var i=0;i<parsed.rows.length;i++){
+    total += parsed.rows[i].qty;
+    if (parsed.rows[i].dup) dupn++;
+    if (parsed.rows[i].name === '朋友') guests++;
+  }
+  // chips
+  var chips = [
+    ['人数', people, ''], ['总份数', total, 'ok']
+  ];
+  if (dupn) chips.push(['重复名', dupn, 'warn']);
+  if (guests) chips.push(['代朋友接', guests, '']);
+  if (parsed.merged) chips.push(['合并', parsed.merged, 'warn']);
+  document.getElementById('chips').innerHTML = chips.map(function(c){
+    return '<div class="chip '+c[2]+'"><b>'+c[1]+'</b><span>'+c[0]+'</span></div>';
+  }).join('');
+  // alerts
+  var al = [];
+  if (dupn) al.push('<div class="alert warn">⚠ 有 '+dupn+' 个名字出现多次：数量已自动累加，请人工确认是否为同名不同人。</div>');
+  if (guests) al.push('<div class="alert good">🙋 '+guests+' 行是「+1」式代接，已按「朋友」计入。</div>');
+  if (!parsed.skipped.length && !dupn && !guests) al.push('<div class="alert good">✓ 解析顺利，没有发现异常行。</div>');
+  document.getElementById('alerts').innerHTML = al.join('');
+  // rows
+  var html = '';
+  for (var j=0;j<parsed.rows.length;j++){
+    var r = parsed.rows[j];
+    html += '<div class="row'+(r.dup?' dup':'')+'">'
+      + '<span class="no">'+(j+1)+'.</span>'
+      + '<span class="nm">'+esc(r.name)+'</span>'
+      + (r.qty>1 ? '<span class="qt">×'+r.qty+'</span>' : '<span class="qt x1">×1</span>')
+      + (r.note? '<span class="nt">'+esc(r.note)+'</span>' : '')
+      + (r.dup? '<span class="dupmark">重复</span>' : '')
+      + '</div>';
+  }
+  document.getElementById('rows').innerHTML = html;
+  var sn = document.getElementById('skipnote');
+  if (parsed.skipped.length){
+    sn.style.display = 'block';
+    sn.textContent = '已跳过 ' + parsed.skipped.length + ' 行（标题/时间戳/无法识别）：' +
+      parsed.skipped.slice(0,4).map(function(s){ return '「'+trunc(s.line,18)+'」'; }).join('、') +
+      (parsed.skipped.length>4 ? ' 等' : '');
+  } else sn.style.display = 'none';
+  var st = document.getElementById('statstext');
+  st.style.display = 'block';
+  st.textContent = fmtStats(parsed);
+}
+function esc(s){ return s.replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+function trunc(s,n){ return s.length>n ? s.slice(0,n)+'…' : s; }
+
+/* ================= 交互 ================= */
+var toastTimer = null;
+function toast(msg){
+  var t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ t.classList.remove('show'); }, 1800);
+}
+function doParse(){
+  var text = document.getElementById('src').value;
+  var strict = document.getElementById('strict').checked;
+  var parsed = parseAll(text, strict);
+  render(parsed);
+  return parsed;
+}
+function copyText(txt, okMsg){
+  var done = function(){ toast(okMsg); };
+  if (navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(txt).then(done, function(){ fallbackCopy(txt); done(); });
+  } else { fallbackCopy(txt); done(); }
+}
+function fallbackCopy(txt){
+  var ta = document.createElement('textarea');
+  ta.value = txt; ta.style.position='fixed'; ta.style.opacity='0';
+  document.body.appendChild(ta); ta.select();
+  try{ document.execCommand('copy'); }catch(e){}
+  document.body.removeChild(ta);
+}
+function downloadCSV(){
+  var parsed = doParse();
+  if (!parsed.rows.length){ toast('还没有名单可导出'); return; }
+  var lines = ['序号,姓名,份数,备注'];
+  for (var i=0;i<parsed.rows.length;i++){
+    var r = parsed.rows[i];
+    lines.push((i+1)+','+r.name.replace(/,/g,'，')+','+r.qty+','+(r.note||'').replace(/,/g,'，'));
+  }
+  var blob = new Blob(['\uFEFF'+lines.join('\r\n')], {type:'text/csv;charset=utf-8'});
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = '接龙名单.csv';
+  document.body.appendChild(a); a.click();
+  setTimeout(function(){ URL.revokeObjectURL(a.href); document.body.removeChild(a); }, 400);
+  toast('CSV 已下载');
+}
+
+var DEMO = [
+  '#接龙',
+  '十二月初八年货团购（截止周四 20:00）',
+  '1. 张三',
+  '2. 李四 ×2',
+  '3. 王五（帮赵六带一份）',
+  '4. +1',
+  '5. 陈晨',
+  '6. 李四 ×1',
+  '12:30',
+  '7. 周明 ×3份',
+  '１０. 小雨',
+  '9. 刘洋（备注：要辣）',
+  '温馨提示：接龙后请勿修改楼层'
+].join('\n');
+
+function boot(){
+  var src = document.getElementById('src');
+  src.addEventListener('input', doParse);
+  document.getElementById('strict').addEventListener('change', doParse);
+  document.getElementById('btn-demo').addEventListener('click', function(){
+    src.value = DEMO; doParse();
+  });
+  document.getElementById('btn-clear').addEventListener('click', function(){
+    src.value = ''; doParse();
+  });
+  document.getElementById('btn-copy-list').addEventListener('click', function(){
+    var p = doParse();
+    if (!p.rows.length){ toast('先粘贴接龙内容'); return; }
+    copyText(fmtList(p.rows), '名单已复制 ✓');
+  });
+  document.getElementById('btn-copy-stats').addEventListener('click', function(){
+    var p = doParse();
+    if (!p.rows.length){ toast('先粘贴接龙内容'); return; }
+    copyText(fmtStats(p), '统计已复制 ✓');
+  });
+  document.getElementById('btn-csv').addEventListener('click', downloadCSV);
+  doParse();
+}
+
+/* ================= #selftest 内置自测 ================= */
+function runSelftest(){
+  var A = [], pass = 0;
+  function eq(name, got, want){
+    var ok = got === want;
+    if (ok) pass++;
+    else A.push('FAIL ' + name + ' | got=' + JSON.stringify(got) + ' want=' + JSON.stringify(want));
+  }
+  function okc(name, cond){
+    if (cond) pass++; else A.push('FAIL ' + name);
+  }
+  // 1. 编号格式变体
+  eq('编号1.', parseRow('1. 张三').name, '张三');
+  eq('编号1、', parseRow('2、李四').name, '李四');
+  eq('编号1)', parseRow('3) 王五').name, '王五');
+  eq('全角编号', parseRow('４. 赵六').name, '赵六');
+  // 2. 数量提取
+  eq('qty×2', parseRow('1. 张三 ×2').qty, 2);
+  eq('qtyx2', parseRow('2. 张三 x2').qty, 2);
+  eq('qty2份', parseRow('3. 周明 2份').qty, 2);
+  eq('qty+1行', parseRow('+1').name, '朋友');
+  eq('qty+1默认', parseRow('4. 王五').qty, 1);
+  // 3. 备注
+  eq('备注括号', parseRow('5. 刘洋（要辣）').note, '要辣');
+  eq('备注半角', parseRow('6. 刘洋(不要香菜)').note, '不要香菜');
+  eq('备注含2份不污染数量', parseRow('1. 王五（帮赵六带2份）').qty, 1);
+  eq('括号未闭合并入备注', parseRow('7. 孙杰（喝酒').note, '喝酒');
+  // 3b. +N 语义
+  eq('张三+1=2份', parseRow('张三 +1').qty, 2);
+  eq('全角＋１行', parseRow('＋１').name, '朋友');
+  eq('整行+2=朋友×2', parseRow('+2').qty, 2);
+  // 4. 跳过行
+  okc('skip接龙头', isSkippable('#接龙'));
+  okc('skip时间戳', isSkippable('12:30'));
+  okc('skip分隔线', isSkippable('———'));
+  okc('skip温馨提示', isSkippable('温馨提示：请勿修改'));
+  okc('不skip正常行', !isSkippable('1. 张三'));
+  // 5. 整段解析：合并与统计
+  var seg = '#接龙\n夜宵团\n1. 张三\n2. 李四 ×2\n3. +1\n4. 张三 ×1\n5. 王五（帮赵六带）';
+  var p = parseAll(seg);
+  eq('整段人数', p.rows.length, 4);
+  eq('整段合并数', p.merged, 1);
+  var tot = 0; for (var i=0;i<p.rows.length;i++) tot += p.rows[i].qty;
+  eq('整段总份数', tot, 6);
+  okc('张三标记重复', p.rows[0].dup === true);
+  okc('朋友行', p.rows[2].name === '朋友');
+  // 6. 空输入不炸
+  eq('空输入', parseAll('').rows.length, 0);
+  eq('宽松:垃圾当姓名', parseAll('你好\n在吗').rows.length, 2);   // 宽容语义：无编号行=姓名
+  eq('严格:垃圾全跳过', parseAll('你好\n在吗', true).rows.length, 0);
+  eq('严格:编号行保留', parseAll('1. 张三\n在吗', true).rows.length, 1);
+  // 7. 标题行前瞻：编号名单前的说明行不进名单
+  var pt = parseAll('#接龙\n年货团购（截止周四 20:00）\n1. 张三\n2. 李四');
+  eq('标题被跳过', pt.rows.length, 2);
+  okc('标题原因标注', pt.skipped.some(function(s){ return s.reason==='接龙标题' && /年货团购/.test(s.line); }));
+  // 7b. 纯姓名无编号不吞首行
+  eq('无编号纯姓名', parseAll('张三\n李四\n王五').rows.length, 3);
+  // 7c. 后置说明行跳过
+  var pi = parseAll('1. 张三\n2. 李四\n报名截止周五 20:00');
+  eq('说明行跳过', pi.rows.length, 2);
+  okc('说明行原因', pi.skipped.some(function(s){ return s.reason==='说明行'; }));
+  // 8. fmtList 输出
+  eq('fmtList', fmtList([{name:'张三',qty:2,note:'帮李四带'}]), '1. 张三 ×2（帮李四带）');
+  var total = A.length + pass;
+  var el = document.getElementById('selftest');
+  el.style.display = 'block';
+  el.innerHTML = 'selftest ' + pass + '/' + total + '\n' + A.join('\n');
+  window.__SELFTEST_RESULT = { pass: pass, total: total, fails: A };
+  return window.__SELFTEST_RESULT;
+}
+
+if (location.hash === '#selftest'){ runSelftest(); }
+boot();
+</script>
+</body>
+</html>
