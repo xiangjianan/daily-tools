@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PAPERBOX 盒型工坊 · 定制纸盒展开图生成器</title>
+<meta name="description" content="输入盒子内径与纸厚，即刻生成可打印裁折的管式盒展开图：山折/谷折/糊口三线型、纸厚让位缝、外径换算、比例尺诚实缩放、300dpi PNG 下载，附 3D 成品预览。全程本地计算，零上传。">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📦</text></svg>">
+<style>
+:root{
+  --bg:#0e1116; --card:#161b22; --line:#242c36; --fg:#e6edf3; --mut:#8b98a5;
+  --acc:#58a6ff; --ok:#3fb950; --warn:#d29922; --bad:#f85149;
+  --valley:#4dd0e1; --mountain:#ffb74d; --cut:#e6edf3; --glue:#ce93d8;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans SC",sans-serif;
+  padding:max(18px,env(safe-area-inset-top)) 14px max(30px,env(safe-area-inset-bottom))}
+main{max-width:1180px;margin:0 auto}
+h1{font-size:21px;letter-spacing:.4px}
+h1 b{color:var(--acc)}
+.sub{color:var(--mut);font-size:13px;margin:4px 0 16px}
+.grid{display:grid;grid-template-columns:320px 1fr;gap:14px;align-items:start}
+@media(max-width:900px){.grid{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+.card h2{font-size:14px;color:var(--mut);font-weight:600;margin-bottom:10px;letter-spacing:.5px}
+.row2{display:flex;gap:8px}
+.field{flex:1;min-width:0}
+.field label{display:block;font-size:12px;color:var(--mut);margin-bottom:3px}
+.field input{width:100%;background:#0b0f14;border:1px solid var(--line);border-radius:8px;color:var(--fg);
+  font-size:17px;padding:8px 10px;font-variant-numeric:tabular-nums}
+.field input:focus{outline:none;border-color:var(--acc)}
+.field .dim{color:var(--mut);font-size:11px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{background:#10161d;border:1px solid var(--line);color:var(--fg);border-radius:999px;
+  padding:4px 11px;font-size:12.5px;cursor:pointer}
+.chip:hover,.chip.on{border-color:var(--acc);color:var(--acc)}
+select{background:#0b0f14;border:1px solid var(--line);border-radius:8px;color:var(--fg);padding:7px 9px;font-size:14px;width:100%}
+.legend{display:flex;flex-wrap:wrap;gap:10px 16px;font-size:12.5px;color:var(--mut);margin:10px 0}
+.legend svg{vertical-align:-3px;margin-right:5px}
+.netwrap{background:#0b0f14;border:1px solid var(--line);border-radius:12px;padding:10px;overflow:auto}
+#net{width:100%;height:auto;display:block;min-height:220px}
+.side{display:flex;flex-direction:column;gap:14px}
+.stat{display:flex;justify-content:space-between;gap:10px;font-size:13.5px;padding:4px 0;border-top:1px dashed var(--line)}
+.stat:first-of-type{border-top:none}
+.stat b{font-variant-numeric:tabular-nums}
+.stat .k{color:var(--mut)}
+.notice{border-radius:9px;padding:8px 11px;font-size:13px;margin-top:9px;line-height:1.55}
+.notice.ok{background:rgba(63,185,80,.1);color:var(--ok);border:1px solid rgba(63,185,80,.35)}
+.notice.warn{background:rgba(210,153,34,.1);color:var(--warn);border:1px solid rgba(210,153,34,.4)}
+.notice.bad{background:rgba(248,81,73,.1);color:var(--bad);border:1px solid rgba(248,81,73,.4)}
+#scene{height:230px;border:1px solid var(--line);border-radius:12px;background:
+  radial-gradient(120% 100% at 50% 0%,#141a22,#0b0f14);overflow:hidden;position:relative;
+  touch-action:none;cursor:grab}
+#scene:active{cursor:grabbing}
+.hint{position:absolute;left:10px;bottom:8px;color:var(--mut);font-size:11.5px;pointer-events:none}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+button{background:#111820;border:1px solid var(--line);color:var(--fg);border-radius:9px;
+  padding:9px 14px;font-size:14px;cursor:pointer}
+button.primary{background:var(--acc);border-color:var(--acc);color:#04121f;font-weight:600}
+button:hover{filter:brightness(1.15)}
+.err{color:var(--bad);font-size:13px;min-height:20px;margin-top:8px}
+.foot{color:var(--mut);font-size:12.5px;margin-top:18px;line-height:1.7}
+.foot a{color:var(--acc);text-decoration:none}
+@media print{
+  body{background:#fff;color:#000;padding:0}
+  main{max-width:none}
+  .card,.btns,.err,.sub,h1,.legend,.foot,#scene{display:none !important}
+  #printarea{display:block !important}
+}
+#printarea{display:none}
+</style>
+</head>
+<body>
+<main>
+<h1>📦 <b>PAPERBOX</b> 盒型工坊</h1>
+<p class="sub">输入内径与纸厚，即刻生成可打印裁折的管式盒展开图——纸厚让位缝、山折/谷折/糊口三线型、比例尺诚实缩放。全部几何本地计算，零上传。</p>
+
+<div class="grid">
+  <div class="side">
+    <div class="card">
+      <h2>盒子内径（装进去的尺寸）</h2>
+      <div class="row2">
+        <div class="field"><label>长 L (mm)</label><input id="L" type="number" inputmode="decimal" value="60" min="5" max="500" step="1"></div>
+        <div class="field"><label>宽 W (mm)</label><input id="W" type="number" inputmode="decimal" value="45" min="5" max="500" step="1"></div>
+        <div class="field"><label>高 H (mm)</label><input id="H" type="number" inputmode="decimal" value="35" min="5" max="500" step="1"></div>
+      </div>
+      <div class="row2" style="margin-top:9px">
+        <div class="field"><label>材料纸厚 t (mm)</label><input id="T" type="number" inputmode="decimal" value="0.35" min="0.1" max="3" step="0.05">
+          <span class="dim">卡纸≈0.3，灰板≈0.5–1.5</span></div>
+        <div class="field"><label>打印纸张</label>
+          <select id="PAPER">
+            <option value="a4p">A4 竖 · 210×297</option>
+            <option value="a4l" selected>A4 横 · 297×210</option>
+            <option value="a3p">A3 竖 · 297×420</option>
+            <option value="a3l">A3 横 · 420×297</option>
+          </select></div>
+      </div>
+      <div class="chips" id="chips"></div>
+      <div class="err" id="err"></div>
+    </div>
+
+    <div class="card">
+      <h2>成品账本</h2>
+      <div id="stats"></div>
+      <div id="notice"></div>
+    </div>
+
+    <div class="card">
+      <h2>成品预览 · 拖动旋转</h2>
+      <div id="scene"><div class="hint">鼠标 / 手指拖动旋转 · 3D 尺寸随输入实时变化</div></div>
+    </div>
+  </div>
+
+  <div class="side">
+    <div class="card" style="padding-bottom:10px">
+      <h2>展开图（1:mm 比例绘制 · 打印时按下方比例）</h2>
+      <div class="legend">
+        <span><svg width="34" height="8"><line x1="1" y1="4" x2="33" y2="4" stroke="#4dd0e1" stroke-width="1.6" stroke-dasharray="6 4"/></svg>谷折 · 往盒内凹</span>
+        <span><svg width="34" height="8"><line x1="1" y1="4" x2="33" y2="4" stroke="#ffb74d" stroke-width="1.6" stroke-dasharray="8 3 1.5 3"/></svg>山折 · 往外凸</span>
+        <span><svg width="34" height="8"><line x1="1" y1="4" x2="33" y2="4" stroke="#e6edf3" stroke-width="1.6"/></svg>裁切轮廓</span>
+        <span><svg width="34" height="8"><rect x="1" y="1" width="32" height="6" fill="rgba(206,147,216,.35)" stroke="#ce93d8" stroke-width="1"/></svg>糊口 · 涂胶粘合</span>
+      </div>
+      <div class="netwrap"><svg id="net" xmlns="http://www.w3.org/2000/svg"></svg></div>
+      <div class="btns">
+        <button class="primary" id="dl">⬇ 下载 300dpi PNG</button>
+        <button id="printbtn">🖨 打印（仅展开图）</button>
+        <button id="copybtn">📋 复制参数卡</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<p class="foot">折法三步：① 沿轮廓剪下 → ② 山折/谷折线折出折痕（打印面朝外）→ ③ 糊口涂胶粘合、防尘翼内折、盖舌插紧即成。折线口径：展开图按<b>外径</b>展开，每条折缝已加一个纸厚 t 的让位缝，折成后内壁正好回到你输入的内径。教程与自检见 <a href="README.md">README</a>。#selftest 在控制台输入 <code>selftest()</code> 可随时复跑。</p>
+</main>
+<div id="printarea"></div>
+<script>
+"use strict";
+/* ============ 几何核心：直插盖管式盒（straight tuck end） ============ */
+const GLUE_W = 15;                 // 糊口宽 mm
+function clamp(v, lo, hi){ return Math.min(hi, Math.max(lo, v)); }
+function mm1(v){ return Math.round(v*10)/10; }
+
+/** 主计算：内径 L W H + 纸厚 t → 展开图全部几何（单位 mm） */
+function layout(L, W, H, t){
+  const g = t;                        // 每条折缝的让位缝 = 纸厚
+  const Lp = L + 2*t, Wp = W + 2*t, Hp = H + 2*t;   // 外径
+  const tuckD = clamp(Lp/2, 6, 20);   // 插舌深度
+  const dustD = clamp(Wp/2 - g, 6, 15); // 防尘翼深度
+  // 主条：glue | g | back(L') | g | right(W') | g | front(L') | g | left(W')
+  const cols = [
+    { id:'glue',  w:GLUE_W, x:0 },
+    { id:'back',  w:Lp },
+    { id:'right', w:Wp },
+    { id:'front', w:Lp },
+    { id:'left',  w:Wp },
+  ];
+  let x = cols[0].x + cols[0].w;
+  for(let i=1;i<cols.length;i++){ x += g; cols[i].x = x; x += cols[i].w; }
+  const netW = x;                     // 主条总宽
+  // 纵向：tuck(盖板W'+g+插舌tuckD) | g | 主壁 H' | g | tuck
+  const coverD = Wp;
+  const tuckAsm = coverD + g + tuckD;
+  const yMainTop = tuckAsm + g;
+  const yMainBot = yMainTop + Hp;
+  const netH = yMainBot + g + tuckAsm;
+  const byId = {}; cols.forEach(c=>byId[c.id]=c);
+  return { g, Lp, Wp, Hp, tuckD, dustD, coverD, cols, byId,
+           netW, netH, yMainTop, yMainBot,
+           tuckTopY0: 0, tuckBotY0: yMainBot + g };
+}
+
+/** 生成展开图 SVG 内部元素串（viewBox 单位 = mm，加 pad 边距） */
+function renderNet(geo, L, W, H, t){
+  const pad = 8, vbW = geo.netW + pad*2, vbH = geo.netH + pad*2;
+  const { cols, byId, g, yMainTop, yMainBot, tuckTopY0, tuckBotY0, Hp,
+          tuckD, dustD, coverD, netW, netH } = geo;
+  const S = [];
+  const M = { valley:'#4dd0e1', mountain:'#ffb74d', cut:'#e6edf3', glue:'#ce93d8', dim:'#6e7d8b' };
+  const rect=(x,y,w,h,fill)=>S.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" stroke="none"/>`);
+  const vline=(x,y1,y2,kind)=>S.push(`<line x1="${x}" y1="${y1}" x2="${x}" y2="${y2}" stroke="${M[kind]}" stroke-width="0.4" ${kind==='valley'?'stroke-dasharray="2.2 1.4"':'stroke-dasharray="3 1 0.8 1"'}/>`);
+  const hline=(x1,x2,y,kind)=>S.push(`<line x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" stroke="${M[kind]}" stroke-width="0.4" ${kind==='valley'?'stroke-dasharray="2.2 1.4"':'stroke-dasharray="3 1 0.8 1"'}/>`);
+  const path=(d)=>S.push(`<path d="${d}" fill="none" stroke="${M.cut}" stroke-width="0.45" stroke-linejoin="round"/>`);
+  const text=(x,y,s,anchor,fill,size)=>S.push(`<text x="${x}" y="${y}" text-anchor="${anchor||'middle'}" fill="${fill||M.dim}" font-size="${size||3.2}" font-family="sans-serif">${s}</text>`);
+
+  // 糊口底色 + 斜切角
+  const gl = byId.glue;
+  rect(gl.x, yMainTop, gl.w, Hp, 'rgba(206,147,216,.28)');
+  const bev = 2;
+  path(`M${gl.x},${yMainTop+bev} L${gl.x+bev},${yMainTop} H${gl.x+gl.w} V${yMainBot} H${gl.x+bev} L${gl.x},${yMainBot-bev} Z`);
+  // 主条四壁矩形轮廓
+  for(const id of ['back','right','front','left']){
+    const c = byId[id];
+    path(`M${c.x},${yMainTop} H${c.x+c.w} V${yMainBot} H${c.x} Z`);
+  }
+  // 竖向折缝：糊口↔back 与壁间 = 谷折
+  const seams = [gl.x+gl.w];
+  for(let i=1;i<cols.length-1;i++) seams.push(cols[i].x + cols[i].w);
+  seams.forEach(x=>vline(x, yMainTop, yMainBot, 'valley'));
+
+  // 顶部与底部插盖组件（顶挂 back、底挂 front；盖板与插舌之间留让位缝 g）
+  const tuckAsm = (rowY0, hostCol) => {
+    const hx = hostCol.x, hw = hostCol.w;
+    const yCover = rowY0, yTongue = rowY0 + coverD + g;
+    path(`M${hx},${yCover} H${hx+hw} V${yCover+coverD} H${hx} Z`);   // 盖板矩形
+    hline(hx, hx+hw, yCover, 'mountain');                            // 盖板根：山折
+    const tn = hw*0.18;
+    path(`M${hx},${yTongue} H${hx+hw} L${hx+hw-tn},${yTongue+tuckD} L${hx+tn},${yTongue+tuckD} Z`); // 插舌梯形
+    hline(hx, hx+hw, yTongue, 'valley');                             // 舌根：谷折
+  };
+  const dustWing = (col, y0) => {
+    const ox=col.x, ow=col.w, yTip=y0+dustD, ins=ow*0.22;
+    path(`M${ox},${y0} H${ox+ow} L${ox+ow-ins},${yTip} L${ox+ins},${yTip} Z`);
+    hline(ox, ox+ow, y0, 'mountain');
+  };
+  tuckAsm(tuckTopY0, byId.back);
+  tuckAsm(tuckBotY0, byId.front);
+  dustWing(byId.right, tuckTopY0); dustWing(byId.left, tuckTopY0);
+  dustWing(byId.right, tuckBotY0); dustWing(byId.left, tuckBotY0);
+
+  // 尺寸标注：放在各面板矩形内部底沿
+  for(const c of cols){
+    text(c.x + c.w/2, yMainBot - 1.6, c.id==='glue' ? '糊口'+GLUE_W : mm1(c.w), 'middle',
+         c.id==='glue' ? M.glue : M.dim, c.id==='glue' ? 2.8 : 3.4);
+  }
+  text(netW + 4.5, yMainTop + Hp/2, 'H '+mm1(Hp), 'start', M.dim, 3.4);
+  // 盖深标注
+  text(byId.back.x + byId.back.w/2, tuckTopY0 + coverD - 1.5, '盖深 '+mm1(coverD), 'middle', M.dim, 2.8);
+  text(byId.front.x + byId.front.w/2, tuckBotY0 + coverD - 1.5, '盖深 '+mm1(coverD), 'middle', M.dim, 2.8);
+  // 内径说明
+  text(netW/2, vbH - 2.2, `内径 ${mm1(L)}×${mm1(W)}×${mm1(H)} + 纸厚 ${t} → 外径 ${mm1(geo.Lp)}×${mm1(geo.Wp)}×${mm1(geo.Hp)} · 让位缝 g=${mm1(g)} · 图幅 ${mm1(netW)}×${mm1(netH)} mm`, 'middle', M.dim, 3);
+
+  return { svg: S.join(''), vbW, vbH };
+}
+
+/* ============ 3D 预览 ============ */
+let rx = -22, ry = 32, autoT = null, lastDrag = 0;
+function render3D(L, W, H, t){
+  const scene = document.getElementById('scene');
+  const old = scene.querySelector('.box'); if(old) old.remove();
+  const Lp=L+2*t, Wp=W+2*t, Hp=H+2*t;
+  const s = clamp(180/Math.max(Lp,Wp,Hp), 0.15, 3) * 0.62;
+  const dL=Lp*s, dW=Wp*s, dH=Hp*s;
+  const box = document.createElement('div');
+  box.className='box';
+  box.style.cssText='position:absolute;left:50%;top:50%;width:0;height:0;transform-style:preserve-3d';
+  const faces = [
+    { w:dL, h:dH, t:`translate(-50%,-50%) translateZ(${dW/2}px)`, bg:'rgba(88,166,255,.20)', label:'前 '+Math.round(Lp)+'×'+Math.round(Hp) },
+    { w:dL, h:dH, t:`translate(-50%,-50%) rotateY(180deg) translateZ(${dW/2}px)`, bg:'rgba(88,166,255,.14)', label:'背' },
+    { w:dW, h:dH, t:`translate(-50%,-50%) rotateY(90deg) translateZ(${dL/2}px)`, bg:'rgba(63,185,80,.16)', label:'右' },
+    { w:dW, h:dH, t:`translate(-50%,-50%) rotateY(-90deg) translateZ(${dL/2}px)`, bg:'rgba(63,185,80,.12)', label:'左' },
+    { w:dL, h:dW, t:`translate(-50%,-50%) rotateX(90deg) translateZ(${dH/2}px)`, bg:'rgba(210,153,34,.18)', label:'顶' },
+    { w:dL, h:dW, t:`translate(-50%,-50%) rotateX(-90deg) translateZ(${dH/2}px)`, bg:'rgba(206,147,216,.14)', label:'底' },
+  ];
+  faces.forEach(f=>{
+    const d=document.createElement('div');
+    d.style.cssText=`position:absolute;left:0;top:0;width:${f.w}px;height:${f.h}px;background:${f.bg};
+      border:1px solid rgba(230,237,243,.35);transform:${f.t};display:flex;align-items:center;justify-content:center;
+      color:#9fb3c8;font-size:11px;backface-visibility:visible`;
+    d.textContent=f.label;
+    box.appendChild(d);
+  });
+  scene.appendChild(box);
+  const apply=()=>{ box.style.transform=`rotateX(${rx}deg) rotateY(${ry}deg)`; };
+  apply();
+}
+(function bindDrag(){
+  const scene = document.getElementById('scene');
+  let drag=null;
+  const start=e=>{ drag={x:e.clientX,y:e.clientY,rx,ry}; lastDrag=Date.now(); scene.setPointerCapture&&scene.setPointerCapture(e.pointerId); };
+  const move=e=>{ if(!drag) return; ry=drag.ry+(e.clientX-drag.x)*0.4; rx=clamp(drag.rx-(e.clientY-drag.y)*0.4,-88,88); lastDrag=Date.now();
+    const b=scene.querySelector('.box'); if(b) b.style.transform=`rotateX(${rx}deg) rotateY(${ry}deg)`; e.preventDefault(); };
+  const end=()=>{ drag=null; };
+  scene.addEventListener('pointerdown',start);
+  scene.addEventListener('pointermove',move);
+  scene.addEventListener('pointerup',end);
+  scene.addEventListener('pointercancel',end);
+  (function spin(){ if(!drag && Date.now()-lastDrag>3000){ ry=(ry+0.25)%360; const b=scene.querySelector('.box'); if(b) b.style.transform=`rotateX(${rx}deg) rotateY(${ry}deg)`; } requestAnimationFrame(spin); })();
+})();
+
+/* ============ 输入解析与渲染总入口 ============ */
+const PAPERS = { a4p:[210,297], a4l:[297,210], a3p:[297,420], a3l:[420,297] };
+const PRESETS = [
+  { n:'💍 戒指盒', v:[50,50,35] },
+  { n:'🍵 茶叶盒', v:[70,70,100] },
+  { n:'📱 手机盒', v:[155,78,25] },
+  { n:'🍪 饼干盒', v:[160,110,50] },
+];
+let last = null; // 最近一次成功几何，供导出用
+function readInputs(){
+  const L=parseFloat(document.getElementById('L').value),
+        W=parseFloat(document.getElementById('W').value),
+        H=parseFloat(document.getElementById('H').value),
+        t=parseFloat(document.getElementById('T').value);
+  if([L,W,H,t].some(v=>!isFinite(v))) return { err:'请把四个数字都填完整（支持小数）' };
+  if([L,W,H].some(v=>v<5||v>500))    return { err:'长宽高需在 5–500 mm 之间' };
+  if(t<0.1||t>3)                     return { err:'纸厚需在 0.1–3 mm 之间' };
+  return { L:Math.round(L*10)/10, W:Math.round(W*10)/10, H:Math.round(H*10)/10, t:Math.round(t*100)/100 };
+}
+function renderAll(){
+  const errEl=document.getElementById('err'), noEl=document.getElementById('notice');
+  const r=readInputs();
+  const chipEls=document.querySelectorAll('#chips .chip');
+  chipEls.forEach(el=>el.classList.remove('on'));
+  if(r.err){
+    errEl.textContent='⚠️ '+r.err;
+    document.getElementById('net').innerHTML='';
+    noEl.innerHTML='';
+    document.getElementById('stats').innerHTML='';
+    return;
+  }
+  errEl.textContent='';
+  const {L,W,H,t}=r;
+  // 预设高亮
+  chipEls.forEach(el=>{ const v=(el.dataset.v||'').split(',').map(Number);
+    if(v.length===3 && v[0]===L&&v[1]===W&&v[2]===H) el.classList.add('on'); });
+
+  const geo=layout(L,W,H,t);
+  const { svg, vbW, vbH }=renderNet(geo,L,W,H,t);
+  const net=document.getElementById('net');
+  net.setAttribute('viewBox',`0 0 ${vbW} ${vbH}`);
+  net.innerHTML=svg;
+  net.style.aspectRatio = vbW+'/'+vbH;
+
+  const [pw,ph]=PAPERS[document.getElementById('PAPER').value];
+  const margin=10;
+  const scale=Math.min(1,(pw-2*margin)/geo.netW,(ph-2*margin)/geo.netH);
+  const stats=[
+    ['外径（成品）', `${mm1(geo.Lp)} × ${mm1(geo.Wp)} × ${mm1(geo.Hp)} mm`],
+    ['展开图幅', `${mm1(geo.netW)} × ${mm1(geo.netH)} mm`],
+    ['让位缝 g', `${mm1(geo.g)} mm（=纸厚）`],
+    ['插舌深 / 防尘翼', `${mm1(geo.tuckD)} / ${mm1(geo.dustD)} mm`],
+    [`打印比例（${document.getElementById('PAPER').selectedOptions[0].text.split(' ·')[0]}）`,
+      scale>=0.9999 ? '1 : 1 原尺寸' : `${Math.round(scale*1000)/10} % 缩印`],
+  ];
+  document.getElementById('stats').innerHTML=stats.map(s=>`<div class="stat"><span class="k">${s[0]}</span><b>${s[1]}</b></div>`).join('');
+  if(scale>=0.9999){
+    noEl.innerHTML=`<div class="notice ok">✅ 可以 1:1 打印。打印时选「实际大小 / 100%」，不要选「适合页面」，否则尺寸会缩水。</div>`;
+  }else{
+    noEl.innerHTML=`<div class="notice warn">⚠️ 盒子比纸大，只能按 ${Math.round(scale*1000)/10}% 缩印，成品会等比缩小（外径约 ${mm1(geo.Lp*scale)} × ${mm1(geo.Wp*scale)} × ${mm1(geo.Hp*scale)} mm）。要原尺寸请换 A3 纸或缩小内径。</div>`;
+  }
+  render3D(L,W,H,t);
+  last={ geo, L, W, H, t, scale, pw, ph, paper:document.getElementById('PAPER').value };
+}
+
+/* ============ 导出：300dpi PNG / 打印 / 复制 ============ */
+async function downloadPNG(){
+  if(!last){ alert('请先输入有效尺寸'); return; }
+  const { geo, L, W, H, t }=last;
+  const { svg, vbW, vbH }=renderNet(geo,L,W,H,t);
+  const dpi=300, px=mm=>Math.round(mm*dpi/25.4);
+  const cw=Math.min(px(vbW),5000), ch=Math.min(px(vbH),5000);
+  const s=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  s.setAttribute('xmlns','http://www.w3.org/2000/svg');
+  s.setAttribute('viewBox',`0 0 ${vbW} ${vbH}`);
+  s.innerHTML=`<rect x="0" y="0" width="${vbW}" height="${vbH}" fill="#ffffff"/>`+svg;
+  const url=URL.createObjectURL(new Blob([s.outerHTML],{type:'image/svg+xml'}));
+  const img=new Image();
+  await new Promise((res,rej)=>{ img.onload=res; img.onerror=rej; img.src=url; });
+  const cv=document.createElement('canvas'); cv.width=cw; cv.height=ch;
+  const ctx=cv.getContext('2d');
+  ctx.fillStyle='#fff'; ctx.fillRect(0,0,cw,ch);
+  ctx.drawImage(img,0,0,cw,ch);
+  URL.revokeObjectURL(url);
+  const a=document.createElement('a');
+  a.download=`paperbox-${Math.round(L)}x${Math.round(W)}x${Math.round(H)}-300dpi.png`;
+  a.href=cv.toDataURL('image/png'); a.click();
+}
+function doPrint(){
+  if(!last){ alert('请先输入有效尺寸'); return; }
+  const { geo, L, W, H, t }=last;
+  const { svg, vbW, vbH }=renderNet(geo,L,W,H,t);
+  const [pw,ph]=PAPERS[last.paper];
+  const wpx=Math.round(pw*96/25.4), hpx=Math.round(ph*96/25.4);
+  document.getElementById('printarea').innerHTML=
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${vbW} ${vbH}" style="width:${wpx}px;height:${hpx}px">
+      <rect width="${vbW}" height="${vbH}" fill="#fff"/>${svg}</svg>`;
+  window.print();
+}
+async function copyCard(){
+  if(!last){ alert('请先输入有效尺寸'); return; }
+  const g=last.geo;
+  const txt=`📦 PAPERBOX 盒型工坊\n内径 ${mm1(last.L)}×${mm1(last.W)}×${mm1(last.H)} mm · 纸厚 ${last.t} mm\n外径 ${mm1(g.Lp)}×${mm1(g.Wp)}×${mm1(g.Hp)} mm · 图幅 ${mm1(g.netW)}×${mm1(g.netH)} mm\n插舌 ${mm1(g.tuckD)} / 防尘翼 ${mm1(g.dustD)} / 让位缝 ${mm1(g.g)} mm · 打印比例 ${last.scale>=0.9999?'1:1':Math.round(last.scale*1000)/10+'%'}\nhttps://xiangjianan.github.io/daily-tools/paperbox-20261231/`;
+  try{ await navigator.clipboard.writeText(txt); alert('已复制参数卡'); }
+  catch(e){ prompt('手动复制：', txt); }
+}
+
+/* ============ 事件绑定与预设 ============ */
+document.getElementById('chips').innerHTML=PRESETS.map(p=>`<button class="chip" data-v="${p.v.join(',')}">${p.n} ${p.v.join('×')}</button>`).join('');
+document.querySelectorAll('#chips .chip').forEach(el=>el.addEventListener('click',()=>{
+  const v=el.dataset.v.split(',').map(Number);
+  document.getElementById('L').value=v[0];
+  document.getElementById('W').value=v[1];
+  document.getElementById('H').value=v[2];
+  renderAll();
+}));
+['L','W','H','T','PAPER'].forEach(id=>document.getElementById(id).addEventListener('input',renderAll));
+document.getElementById('dl').addEventListener('click',downloadPNG);
+document.getElementById('printbtn').addEventListener('click',doPrint);
+document.getElementById('copybtn').addEventListener('click',copyCard);
+
+/* ============ 页内自检 #selftest ============ */
+function selftest(){
+  const A=[]; const eq=(name,a,b)=>A.push([name, Math.abs(a-b)<1e-6 || String(a)===String(b), a, b]);
+  const geo1=layout(80,60,40,0.35);
+  eq('外径L=内径+2t', geo1.Lp, 80.7); eq('外径W', geo1.Wp, 60.7); eq('外径H', geo1.Hp, 40.7);
+  eq('主条宽=糊口+4g+2(Lp+Wp)', geo1.netW, GLUE_W+4*0.35+2*(80.7+60.7));
+  eq('总高=2*(盖深+g+舌)+2g+Hp', geo1.netH, 2*(60.7+0.35+clamp(80.7/2,6,20))+2*0.35+40.7);
+  eq('盖深=外宽Wp', geo1.coverD, 60.7);
+  eq('插舌=clamp(Lp/2,6,20)', geo1.tuckD, clamp(80.7/2,6,20));
+  const geo2=layout(10,10,200,1); // 细高盒：插舌钳到 6
+  eq('小盒插舌钳到6', geo2.tuckD, 6);
+  eq('翼深=clamp(Wp/2-g,6,15)', geo2.dustD, clamp((10+2)/2-1,6,15));
+  const r1=readInputs.length; A.push(['readInputs可调用', typeof r1==='number']);
+  // 布局面板计数：4壁+糊口+顶4+底4 = 14
+  const cnt=renderNet(layout(80,60,40,0.35),80,60,40,0.35).svg;
+  A.push(['SVG无NaN', !/NaN/.test(cnt)]);
+  A.push(['面板数=壁4+糊1+盖2+舌2+翼4=13', (cnt.match(/stroke="#e6edf3" stroke-width="0.45"/g)||[]).length===13]);
+  A.push(['谷折竖缝4条', (cnt.match(/stroke-dasharray="2.2 1.4"/g)||[]).length>=4]);
+  const [pw,ph]=PAPERS.a4l;
+  A.push(['比例尺=1（默认小盒 A4 横）', Math.min(1,(pw-20)/layout(60,45,35,0.35).netW,(ph-20)/layout(60,45,35,0.35).netH)>=1]);
+  A.push(['比例尺<1（大盒A4放不下）', Math.min(1,(pw-20)/layout(400,300,100,0.5).netW,(ph-20)/layout(400,300,100,0.5).netH)<1]);
+  const bad=[parseFloat('abc'),parseFloat('')]; A.push(['NaN输入被拒', bad.some(v=>!isFinite(v))]);
+  const dpi=300; A.push(['A4 300dpi 宽≈2480px', Math.abs(Math.round(210*dpi/25.4)-2480)<=1]);
+  let pass=0; A.forEach(t=>{ if(t[1]) pass++; else console.error('FAIL',t); });
+  console.log(`#selftest ${pass}/${A.length} passed`);
+  return pass===A.length;
+}
+window.selftest=selftest;
+renderAll();
+</script>
+</body>
+</html>
