@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>NOISESTILL · 白噪音蒸馏室</title>
+<meta name="description" content="五条声轨全部由 Web Audio 实时合成：无音频文件、循环无接缝、参数全透明。睡眠定时淡出，全程本地零上传。">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌫️</text></svg>">
+<style>
+:root{--bg:#0b1020;--card:#131a2e;--card2:#182138;--fg:#e8edf7;--mut:#8a94ad;--line:#243050;
+--acc:#5fd4c4;--acc2:#f0b45f;--bad:#ef6a6a;--ok:#6fce8b}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{background:var(--bg);color:var(--fg);
+font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans SC",sans-serif;
+padding:max(20px,env(safe-area-inset-top)) 14px max(36px,env(safe-area-inset-bottom))}
+main{max-width:640px;margin:0 auto}
+h1{font-size:21px;letter-spacing:.4px}
+h1 i{font-style:normal;color:var(--mut);font-weight:400;font-size:15px;margin-left:8px}
+.sub{color:var(--mut);font-size:13px;margin:6px 0 4px}
+.badge{display:inline-block;font-size:12px;color:var(--acc);border:1px solid var(--line);
+border-radius:20px;padding:2px 10px;margin:8px 6px 16px 0;background:var(--card)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 14px 16px;margin-bottom:14px}
+.card h2{font-size:13px;color:var(--mut);font-weight:600;letter-spacing:1px;margin-bottom:10px}
+/* 播放台 */
+.deck{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.playbtn{width:64px;height:64px;border-radius:50%;border:none;cursor:pointer;flex:none;
+background:linear-gradient(135deg,var(--acc),#3ea89a);color:#06251f;font-size:26px;
+display:flex;align-items:center;justify-content:center;transition:transform .15s}
+.playbtn:active{transform:scale(.94)}
+.playbtn.playing{background:linear-gradient(135deg,var(--acc2),#d68f35);color:#3a2306}
+.deckinfo{flex:1;min-width:180px}
+.deckinfo .state{font-weight:600;font-size:15px}
+.deckinfo .timerline{color:var(--mut);font-size:12.5px;margin-top:2px;min-height:1.2em}
+.mastervol{display:flex;align-items:center;gap:8px;width:100%;margin-top:10px}
+.mastervol label{font-size:12px;color:var(--mut);flex:none}
+/* 滑杆通用 */
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:26px;background:transparent;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;
+background:linear-gradient(90deg,var(--acc) var(--fill,0%),#2a3654 var(--fill,0%))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;
+background:#e8edf7;border:3px solid var(--acc);margin-top:-7px}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:#2a3654}
+input[type=range]::-moz-range-progress{height:6px;border-radius:3px;background:var(--acc)}
+input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:#e8edf7;border:3px solid var(--acc)}
+/* 声轨行 */
+.layer{display:flex;align-items:center;gap:10px;padding:10px 2px;border-top:1px solid var(--line)}
+.layer:first-of-type{border-top:none}
+.licon{font-size:20px;flex:none;width:26px;text-align:center}
+.lname{flex:none;width:64px;font-weight:600;font-size:14px}
+.lname small{display:block;font-weight:400;color:var(--mut);font-size:10.5px;letter-spacing:.5px}
+.lslider{flex:1;min-width:0}
+.lval{flex:none;width:40px;text-align:right;color:var(--acc);font-variant-numeric:tabular-nums;font-size:13px}
+.ldesc{color:var(--mut);font-size:12px;padding:2px 2px 8px;border-top:1px solid var(--line)}
+.ldesc b{color:#c6cfdf;font-weight:600}
+/* 雷暴开关 */
+.throw{display:flex;align-items:center;gap:10px;padding-top:12px}
+.switch{position:relative;width:44px;height:24px;flex:none}
+.switch input{opacity:0;width:100%;height:100%;position:absolute;cursor:pointer;z-index:2;margin:0}
+.knob{position:absolute;inset:0;background:#2a3654;border-radius:20px;transition:background .2s}
+.knob::after{content:'';position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;
+background:#e8edf7;transition:left .2s}
+.switch input:checked+.knob{background:var(--acc)}
+.switch input:checked+.knob::after{left:23px}
+.thlabel{font-size:14px;font-weight:600}
+.thnote{color:var(--mut);font-size:12px}
+/* 场景 chips */
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1px solid var(--line);background:var(--card2);color:var(--fg);border-radius:20px;
+padding:6px 13px;font-size:13px;cursor:pointer}
+.chip:active{transform:scale(.96)}
+.chip.on{border-color:var(--acc);color:var(--acc)}
+/* 定时器 chips */
+.trow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tchip{border:1px solid var(--line);background:var(--card2);color:var(--fg);border-radius:20px;
+padding:5px 12px;font-size:13px;cursor:pointer}
+.tchip.on{border-color:var(--acc2);color:var(--acc2)}
+.tstate{color:var(--mut);font-size:12.5px;margin-left:auto}
+/* 按钮/工具条 */
+.tools{display:flex;gap:10px;flex-wrap:wrap}
+.btn{border:1px solid var(--line);background:var(--card2);color:var(--fg);border-radius:10px;
+padding:8px 14px;font-size:13px;cursor:pointer}
+.btn:active{transform:scale(.97)}
+/* Toast */
+#toast{position:fixed;left:50%;bottom:max(24px,env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);
+background:#1e2a45;border:1px solid var(--line);color:var(--fg);padding:9px 18px;border-radius:24px;
+font-size:13px;opacity:0;pointer-events:none;transition:all .25s;max-width:86vw;z-index:9}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+/* 说明 */
+.how{color:var(--mut);font-size:13px}
+.how b{color:#c6cfdf}
+.how ul{margin:6px 0 0 18px}
+.how li{margin-bottom:4px}
+footer{margin-top:22px;color:var(--mut);font-size:12px}
+footer a{color:var(--acc);text-decoration:none}
+</style>
+</head>
+<body>
+<main>
+<h1>🌫️ NOISESTILL<i>白噪音蒸馏室</i></h1>
+<p class="sub">雨、浪、风、篝火、虫鸣——五条声轨全部由 Web Audio 实时合成：没有一个音频文件，循环永无接缝，混音可分享，睡眠定时渐弱。</p>
+<span class="badge">📁 零音频文件 · 全程实时合成</span>
+<span class="badge">🔒 纯本地 · 零上传</span>
+<span class="badge">♾️ 无限长 · 循环无接缝</span>
+
+<div class="card">
+  <div class="deck">
+    <button class="playbtn" id="playBtn" aria-label="播放/停止">▶</button>
+    <div class="deckinfo">
+      <div class="state" id="stateTxt">未播放 · 拉起声轨或点场景，按下播放</div>
+      <div class="timerline" id="timerTxt"></div>
+    </div>
+  </div>
+  <div class="mastervol">
+    <label>总音量</label>
+    <input type="range" id="master" min="0" max="100" value="75">
+    <span class="lval" id="masterVal">75%</span>
+  </div>
+</div>
+
+<div class="card">
+  <h2>声轨 · 每条都是一台小合成器</h2>
+  <div id="layers"></div>
+  <div class="throw">
+    <span class="switch"><input type="checkbox" id="thunder"><span class="knob"></span></span>
+    <div><div class="thlabel">⛈️ 雷暴事件</div>
+    <div class="thnote">开启后每隔 20–90 秒随机滚过一阵雷——雨声 ≥55 才会触发，关小雨声雷自动沉默</div></div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>场景 · 一键设定全部推子</h2>
+  <div class="chips" id="scenes"></div>
+</div>
+
+<div class="card">
+  <h2>睡眠定时 · 到点 20 秒渐弱后静音</h2>
+  <div class="trow" id="timers">
+    <button class="tchip" data-min="15">15 分钟</button>
+    <button class="tchip" data-min="30">30 分钟</button>
+    <button class="tchip" data-min="60">60 分钟</button>
+    <button class="tchip" data-min="0">取消</button>
+    <span class="tstate" id="tstate"></span>
+  </div>
+</div>
+
+<div class="card">
+  <div class="tools">
+    <button class="btn" id="shareBtn">🔗 复制混音分享链接</button>
+    <button class="btn" id="stopBtn">⏹ 全部归零</button>
+    <a class="btn" href="#selftest" id="stlink" style="text-decoration:none">🧪 #selftest</a>
+  </div>
+</div>
+
+<div class="card how">
+  <h2>这台蒸馏室怎么工作</h2>
+  <ul>
+    <li><b>没有采样</b>：粉噪音/棕噪音由数学滤波现场生成——雨是粉噪音过低通 + 随机雨滴瞬态，浪是棕噪音被 0.1 Hz 双正弦慢波调幅，风是带通中心频率随机游走，篝火是棕噪音底火 + 3–8 ms 随机爆裂脉冲，虫鸣是 4–5 kHz 短促三连音chirp。</li>
+    <li><b>永无接缝</b>：循环 buffer 4 秒且首尾相位对齐（生成时做交叉淡化），不存在普通白噪音 App 循环素材的「咔哒感」。</li>
+    <li><b>参数透明</b>：每条推子直接映射到滤波截止频率/事件密度，代码就在本页源码里，可审计。</li>
+    <li><b>定时渐弱</b>：到点后总增益 20 秒线性归零再静音，不会突然掐断把你吵醒。</li>
+  </ul>
+</div>
+
+<footer>每日创意小工具 #110 · <a href="../">← 返回目录</a> · 声音全部本机合成，不联网、不采集任何数据</footer>
+</main>
+<div id="toast" role="status"></div>
+
+<script>
+'use strict';
+/* ================= CORE：纯函数，Node 可跑 ================= */
+const CORE = {
+  clamp(v, a, b){ v = Number(v); if (!isFinite(v)) return a; return Math.min(b, Math.max(a, v)); },
+  // 推子 0-100 → 雨声低通截止 250-6000 Hz（对数映射，中点约 1250）
+  rainCutoff(v){ const t = CORE.clamp(v,0,100)/100; return Math.round(250*Math.pow(6000/250,t)); },
+  // 推子 0-100 → 事件平均间隔 ms（密度越高间隔越短）：雨滴 240-60，爆裂 320-70，虫鸣组 2200-650
+  eventGap(v, far, near){ const t = CORE.clamp(v,0,100)/100; return Math.round(far+(near-far)*t); },
+  // 推子 → 线性增益（0→0，100→1），曲线略前倾让人耳在小音量更敏感
+  level2gain(v){ return CORE.clamp(Math.pow(CORE.clamp(v,0,100)/100,1.25),0,1); },
+  fmtCountdown(sec){ sec = Math.max(0, Math.round(sec)); const m=Math.floor(sec/60), s=sec%60;
+    return String(m).padStart(2,'0')+':'+String(s).padStart(2,'0'); },
+  fmtEndClock(ts, now){ const d=new Date(ts), pad=n=>String(n).padStart(2,'0');
+    return pad(d.getHours())+':'+pad(d.getMinutes()); },
+  // 定时剩余秒数
+  remainSec(endAt, now){ return Math.max(0, Math.round((endAt-now)/1000)); },
+  // 雷暴下一次落雷延迟 ms：雨声越大雷越近，边界 [20000, 90000]
+  thunderDelay(rainLvl, rnd){ const t = CORE.clamp(rainLvl,0,100)/100;
+    return Math.round(90000-(90000-20000)*t*(0.35+0.65*rnd)); },
+  // 混音序列化/解析（URL hash）：m=75,r=60,...
+  serialize(mix){ const o={m:mix.master,r:mix.rain,w:mix.wave,wd:mix.wind,f:mix.fire,c:mix.chirp,
+    th:mix.thunder?1:0}; return Object.keys(o).map(k=>k+'='+o[k]).join(','); },
+  parseHash(str){ const out={master:75,rain:62,wave:0,wind:18,fire:0,thunder:false,chirp:0,found:false};
+    if(!str||typeof str!=='string')return out; const m=(str.replace(/^#/,'')||'').split(',');
+    for(const kv of m){ const i=kv.indexOf('='); if(i<1)continue; const k=kv.slice(0,i).trim(), v=Number(kv.slice(i+1));
+      if(!isFinite(v))continue; /* 垃圾值整个键跳过，不污染默认 */
+      if(k==='m')out.master=CORE.clamp(Math.round(v),0,100);
+      else if(k==='r')out.rain=CORE.clamp(Math.round(v),0,100);
+      else if(k==='w')out.wave=CORE.clamp(Math.round(v),0,100);
+      else if(k==='wd')out.wind=CORE.clamp(Math.round(v),0,100);
+      else if(k==='f')out.fire=CORE.clamp(Math.round(v),0,100);
+      else if(k==='c')out.chirp=CORE.clamp(Math.round(v),0,100);
+      else if(k==='th')out.thunder=v>=0.5;
+      if(['m','r','w','wd','f','c','th'].includes(k))out.found=true; }
+    return out; },
+  SCENES:[
+    {id:'study',  name:'🌧️ 雨天书房', mix:{master:75,rain:62,wave:0, wind:18,fire:0, chirp:0,thunder:false}},
+    {id:'shore',  name:'🌅 海边黄昏', mix:{master:75,rain:0, wave:70,wind:30,fire:0, chirp:0,thunder:false}},
+    {id:'camp',   name:'🔥 山间篝火', mix:{master:75,rain:0, wave:0, wind:12,fire:55,chirp:12,thunder:false}},
+    {id:'storm',  name:'⛈️ 雷雨夜',  mix:{master:80,rain:80,wave:0, wind:22,fire:0, chirp:0,thunder:true}},
+    {id:'summer', name:'🌙 夏夜虫鸣', mix:{master:70,rain:0, wave:0, wind:8, fire:0, chirp:45,thunder:false}},
+    {id:'deep',   name:'🎧 深度专注', mix:{master:70,rain:85,wave:0, wind:0, fire:0, chirp:0,thunder:false}}
+  ]
+};
+
+/* ================= UI + 音频引擎（仅浏览器） ================= */
+if (typeof document !== 'undefined'){ (function(){
+  const $=id=>document.getElementById(id);
+  const LAYERS=[
+    {k:'rain',icon:'🌧️',name:'雨声',en:'RAIN', desc:'粉噪音 → 低通 <b id="rcut">1249 Hz</b> + 随机雨滴瞬态（2–5 kHz）'},
+    {k:'wave',icon:'🌊',name:'海浪',en:'WAVES',desc:'棕噪音 0.1 Hz 双正弦慢波调幅，一波推着一波来'},
+    {k:'wind',icon:'🍃',name:'风声',en:'WIND', desc:'带通噪音，中心频率 300–900 Hz 随机游走'},
+    {k:'fire',icon:'🔥',name:'篝火',en:'FIRE', desc:'棕噪音底火 + 3–8 ms 随机爆裂脉冲（1.5–6 kHz）'},
+    {k:'chirp',icon:'🦗',name:'虫鸣',en:'CRICKET',desc:'4–5 kHz 短促三连音，组间隔随机 0.7–2.2 秒'}
+  ];
+  let ctx=null, masterGain=null, comp=null, noiseBuf={}, layers={}, playing=false, timerEnd=0, timerTick=null, fadeTO=null;
+  const mix={master:75,rain:62,wave:0,wind:18,fire:0,chirp:0,thunder:false};
+  let toastTO=null;
+  function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('show');
+    clearTimeout(toastTO); toastTO=setTimeout(()=>t.classList.remove('show'),2200); }
+
+  /* ---- 噪音 buffer（4s，首尾交叉淡化防接缝咔哒） ---- */
+  function buildNoise(type){
+    const sr=ctx.sampleRate, n=Math.floor(sr*4), b=ctx.createBuffer(1,n,sr), d=b.getChannelData(0);
+    const xfade=Math.floor(sr*0.05);
+    if(type==='white'){ for(let i=0;i<n;i++)d[i]=Math.random()*2-1; }
+    else if(type==='pink'){ let b0=0,b1=0,b2=0,b3=0,b4=0,b5=0,b6=0;
+      for(let i=0;i<n;i++){ const w=Math.random()*2-1;
+        b0=0.99886*b0+w*0.0555179;b1=0.99332*b1+w*0.0750759;b2=0.969*b2+w*0.153852;
+        b3=0.865*b3+w*0.3104856;b4=0.55*b4+w*0.5329522;b5=-0.7616*b5-w*0.016898;
+        d[i]=(b0+b1+b2+b3+b4+b5+b6+w*0.5362)*0.11; b6=w*0.1159264; } }
+    else{ let last=0;
+      for(let i=0;i<n;i++){ const w=Math.random()*2-1; last=(last+0.02*w)/1.02; d[i]=last*3.5; } }
+    for(let i=0;i<xfade;i++){ const t=i/xfade; d[i]=d[i]*t+d[n-xfade+i]*(1-t); }
+    for(let i=n-xfade;i<n;i++)d[i]=d[i-xfade+1]||0; // 尾部复制首部已完成淡化
+    return b;
+  }
+  function loopSrc(type){ const s=ctx.createBufferSource(); s.buffer=noiseBuf[type]; s.loop=true; s.start(); return s; }
+
+  /* ---- 声轨构建：噪声源 → 滤波 → 轨道增益 → 声像 → 总线 ---- */
+  function buildLayers(){
+    noiseBuf={white:buildNoise('white'),pink:buildNoise('pink'),brown:buildNoise('brown')};
+    const pan=k=>{const p=ctx.createStereoPanner?ctx.createStereoPanner():null; if(p){p.pan.value={rain:-0.08,wave:0.1,wind:-0.15,fire:0.18,chirp:0.25}[k]||0;} return p;};
+    const mk=(k,src,filter)=>{ const g=ctx.createGain(); g.gain.value=0; const p=pan(k);
+      src.connect(filter); filter.connect(g); if(p){g.connect(p);p.connect(masterGain);}else g.connect(masterGain);
+      return g; };
+    // 雨：粉噪音→低通(推子控制截止)
+    const rainLP=ctx.createBiquadFilter(); rainLP.type='lowpass'; rainLP.Q.value=0.4;
+    const rainHP=ctx.createBiquadFilter(); rainHP.type='highpass'; rainHP.frequency.value=90;
+    const rs=loopSrc('pink'); rs.connect(rainHP); rainHP.connect(rainLP);
+    layers.rain={gain:mk('rain',rainLP,rainLP), lp:rainLP};
+    // 浪：棕噪音→低通500 + 双 LFO 调幅
+    const waveLP=ctx.createBiquadFilter(); waveLP.type='lowpass'; waveLP.frequency.value=520;
+    const ws=loopSrc('brown'); ws.connect(waveLP);
+    layers.wave={gain:mk('wave',waveLP,waveLP), lfos:[
+      {osc:ctx.createOscillator(),depth:ctx.createGain()},
+      {osc:ctx.createOscillator(),depth:ctx.createGain()}]};
+    layers.wave.lfos.forEach((l,i)=>{ l.osc.frequency.value=0.09+i*0.023; l.osc.start(); l.osc.connect(l.depth); l.depth.connect(layers.wave.gain.gain); });
+    // 风：粉噪音→带通（随机游走）
+    const windBP=ctx.createBiquadFilter(); windBP.type='bandpass'; windBP.Q.value=0.8; windBP.frequency.value=520;
+    layers.wind={gain:mk('wind',loopSrc('pink'),windBP), bp:windBP};
+    // 火：棕噪音→低通420 底火
+    const fireLP=ctx.createBiquadFilter(); fireLP.type='lowpass'; fireLP.frequency.value=420;
+    layers.fire={gain:mk('fire',loopSrc('brown'),fireLP), bp:null};
+    // 虫鸣：无底噪，仅事件
+    const cg=ctx.createGain(); cg.gain.value=0; cg.connect(masterGain);
+    layers.chirp={gain:cg, bp:null};
+  }
+
+  /* ---- 事件调度（雨滴/爆裂/chirp/雷） ---- */
+  function burst(bufType, dur, freq, q, vol, pan){
+    const s=ctx.createBufferSource(); s.buffer=noiseBuf[bufType];
+    const off=Math.floor(Math.random()*(noiseBuf[bufType].duration*ctx.sampleRate-dur*ctx.sampleRate));
+    const bp=ctx.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=freq; bp.Q.value=q;
+    const g=ctx.createGain(); const t=ctx.currentTime;
+    g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(vol,t+dur*0.25);
+    g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+    s.connect(bp); bp.connect(g); let out=g;
+    if(ctx.createStereoPanner){ const p=ctx.createStereoPanner(); p.pan.value=pan; g.connect(p); out=p; }
+    out.connect(masterGain); s.start(t,off/ctx.sampleRate); s.stop(t+dur+0.05);
+  }
+  function schedRain(){ if(!playing||mix.rain<=0)return;
+    burst('white',0.02+Math.random()*0.03,2000+Math.random()*3000,2.5,CORE.level2gain(mix.rain)*0.22,(Math.random()-0.5)*0.7);
+    setTimeout(schedRain,CORE.eventGap(mix.rain,240,60)*(0.6+Math.random()*0.8)); }
+  function schedCrackle(){ if(!playing||mix.fire<=0)return;
+    burst('white',0.003+Math.random()*0.005,1500+Math.random()*4500,4,CORE.level2gain(mix.fire)*(0.12+Math.random()*0.3),(Math.random()-0.5)*0.9);
+    setTimeout(schedCrackle,CORE.eventGap(mix.fire,320,70)*(0.5+Math.random()*1.1)); }
+  function schedChirp(){ if(!playing||mix.chirp<=0)return;
+    const f=3800+Math.random()*900, vol=CORE.level2gain(mix.chirp)*(0.10+Math.random()*0.12), pan=(Math.random()-0.5)*0.9;
+    for(let i=0;i<3;i++){ const t=ctx.currentTime+i*0.062, o=ctx.createOscillator(), g=ctx.createGain();
+      o.type='sine'; o.frequency.value=f*(1+(Math.random()-0.5)*0.01);
+      g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(vol,t+0.006);
+      g.gain.exponentialRampToValueAtTime(0.0001,t+0.03);
+      o.connect(g); let out=g;
+      if(ctx.createStereoPanner){ const p=ctx.createStereoPanner(); p.pan.value=pan; g.connect(p); out=p; }
+      out.connect(masterGain); o.start(t); o.stop(t+0.035); }
+    setTimeout(schedChirp,CORE.eventGap(mix.chirp,2200,650)*(0.7+Math.random()*0.6)); }
+  function schedThunder(){ if(!playing||!mix.thunder||mix.rain<55)return;
+    const s=ctx.createBufferSource(); s.buffer=noiseBuf.brown; s.playbackRate.value=0.32;
+    const lp=ctx.createBiquadFilter(); lp.type='lowpass'; const t=ctx.currentTime;
+    lp.frequency.setValueAtTime(900+Math.random()*700,t); lp.frequency.exponentialRampToValueAtTime(90,t+3);
+    const g=ctx.createGain(); const peak=(0.35+Math.random()*0.45)*CORE.level2gain(mix.rain);
+    g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(peak,t+0.12+Math.random()*0.4);
+    g.gain.exponentialRampToValueAtTime(0.0001,t+3.5+Math.random()*3);
+    s.connect(lp); lp.connect(g); g.connect(masterGain);
+    s.start(t); s.stop(t+7);
+    setTimeout(schedThunder,CORE.thunderDelay(mix.rain,Math.random())); }
+  let windWalk=null;
+  function startScheds(){ schedRain(); schedCrackle(); schedChirp(); if(mix.thunder)schedThunder();
+    windWalk=setInterval(()=>{ if(!playing||!layers.wind)return;
+      const f=300+Math.random()*600; layers.wind.bp.frequency.setTargetAtTime(f,ctx.currentTime,0.4);
+      layers.wind.gain.gain.setTargetAtTime(CORE.level2gain(mix.wind)*(0.75+Math.random()*0.5),ctx.currentTime,0.5); },420); }
+  function stopScheds(){ clearInterval(windWalk); }
+
+  /* ---- 轨道音量应用 ---- */
+  function applyLevels(){
+    if(!ctx)return; const t=ctx.currentTime;
+    layers.rain.gain.gain.setTargetAtTime(CORE.level2gain(mix.rain)*0.6,t,0.08);
+    layers.rain.lp.frequency.setTargetAtTime(CORE.rainCutoff(mix.rain),t,0.08);
+    const wb=CORE.level2gain(mix.wave)*0.62;
+    layers.wave.gain.gain.setTargetAtTime(wb,t,0.08);
+    layers.wave.lfos.forEach(l=>l.depth.gain.setTargetAtTime(wb*0.42,t,0.08));
+    layers.wind.gain.gain.setTargetAtTime(CORE.level2gain(mix.wind)*0.55,t,0.08);
+    layers.fire.gain.gain.setTargetAtTime(CORE.level2gain(mix.fire)*0.5,t,0.08);
+    layers.chirp.gain.gain.setTargetAtTime(CORE.level2gain(mix.chirp)*0.9,t,0.08);
+    // 雷暴开关联动：雨声够大且开着 → 补挂调度
+    if(playing&&mix.thunder&&mix.rain>=55){ clearTimeout(schedThunder._t);
+      schedThunder._t=setTimeout(schedThunder,1500); }
+  }
+
+  function start(){
+    if(!ctx){ ctx=new (window.AudioContext||window.webkitAudioContext)();
+      masterGain=ctx.createGain(); masterGain.gain.value=CORE.level2gain(mix.master);
+      comp=ctx.createDynamicsCompressor(); comp.threshold.value=-18; comp.ratio.value=6;
+      masterGain.connect(comp); comp.connect(ctx.destination); buildLayers(); }
+    ctx.resume&&ctx.resume();
+    playing=true; startScheds(); applyLevels();
+    $('playBtn').textContent='⏹'; $('playBtn').classList.add('playing');
+    $('stateTxt').textContent='正在合成 · '+activeNames();
+  }
+  function stop(keepState){
+    playing=false; stopScheds();
+    if(ctx&&masterGain&&!keepState){ masterGain.gain.setTargetAtTime(0,ctx.currentTime,0.15);
+      setTimeout(()=>{ if(!playing){ Object.keys(layers).forEach(k=>layers[k].gain.gain.value=0);
+        masterGain.gain.value=CORE.level2gain(mix.master);} },600); }
+    $('playBtn').textContent='▶'; $('playBtn').classList.remove('playing');
+    $('stateTxt').textContent=keepState?$('stateTxt').textContent:'已停止';
+  }
+  function activeNames(){ return LAYERS.filter(l=>mix[l.k]>0).map(l=>l.name).join(' + ')||'（无声轨，拉一条推子）'; }
+
+  /* ---- UI 构建 ---- */
+  const layersBox=$('layers');
+  LAYERS.forEach(l=>{
+    const row=document.createElement('div'); row.className='layer';
+    row.innerHTML='<span class="licon">'+l.icon+'</span>'+
+      '<span class="lname">'+l.name+'<small>'+l.en+'</small></span>'+
+      '<input type="range" class="lslider" min="0" max="100" value="0" data-k="'+l.k+'" aria-label="'+l.name+'音量">'+
+      '<span class="lval" data-v="'+l.k+'">0%</span>';
+    layersBox.appendChild(row);
+    const desc=document.createElement('div'); desc.className='ldesc'; desc.innerHTML=l.desc;
+    layersBox.appendChild(desc);
+  });
+  function paintFill(inp){ const v=(inp.value-inp.min)/(inp.max-inp.min)*100;
+    inp.style.setProperty('--fill',v+'%'); }
+  function syncUI(){
+    document.querySelectorAll('.lslider').forEach(inp=>{ const k=inp.dataset.k;
+      inp.value=mix[k]; paintFill(inp);
+      const v=document.querySelector('[data-v="'+k+'"]'); if(v)v.textContent=mix[k]+'%'; });
+    if(document.getElementById('rcut'))$('rcut').textContent=CORE.rainCutoff(mix.rain)+' Hz';
+    $('master').value=mix.master; paintFill($('master'));
+    $('masterVal').textContent=mix.master+'%';
+    $('thunder').checked=mix.thunder;
+    document.querySelectorAll('.chip').forEach(c=>{
+      const s=CORE.SCENES.find(x=>x.id===c.dataset.sid);
+      c.classList.toggle('on', !!s && LAYERS.every(l=>s.mix[l.k]===mix[l.k]) && s.mix.master===mix.master && s.mix.thunder===mix.thunder); });
+    if(playing)$('stateTxt').textContent='正在合成 · '+activeNames();
+  }
+  function setLevel(k,v){ mix[k]=CORE.clamp(Math.round(v),0,100); syncUI(); applyLevels(); writeHash(); }
+
+  document.querySelectorAll('.lslider').forEach(inp=>{
+    inp.addEventListener('input',()=>setLevel(inp.dataset.k,inp.value)); });
+  $('master').addEventListener('input',()=>{ mix.master=CORE.clamp(+$('master').value,0,100);
+    paintFill($('master')); $('masterVal').textContent=mix.master+'%';
+    if(ctx&&masterGain)masterGain.gain.setTargetAtTime(CORE.level2gain(mix.master),ctx.currentTime,0.06);
+    writeHash(); });
+  $('thunder').addEventListener('change',()=>{ mix.thunder=$('thunder').checked; syncUI(); writeHash();
+    if(playing&&mix.thunder&&mix.rain>=55){ clearTimeout(schedThunder._t); schedThunder._t=setTimeout(schedThunder,1500); }
+    else if(!mix.thunder)clearTimeout(schedThunder._t); });
+  $('playBtn').addEventListener('click',()=>{ playing?stop(false):start(); });
+  $('stopBtn').addEventListener('click',()=>{ LAYERS.forEach(l=>setLevel(l.k,0)); mix.thunder=false; syncUI(); writeHash();
+    toast('已全部归零'); });
+
+  /* ---- 场景 ---- */
+  const scBox=$('scenes');
+  CORE.SCENES.forEach(s=>{ const b=document.createElement('button'); b.className='chip'; b.dataset.sid=s.id;
+    b.textContent=s.name; b.addEventListener('click',()=>{ Object.assign(mix,s.mix); syncUI(); applyLevels(); writeHash();
+      toast('场景已载入：'+s.name); }); scBox.appendChild(b); });
+
+  /* ---- 定时器 ---- */
+  document.querySelectorAll('.tchip').forEach(b=>b.addEventListener('click',()=>{
+    const min=+b.dataset.min;
+    if(!min){ timerEnd=0; clearTimeout(fadeTO); clearInterval(timerTick); $('tstate').textContent='';
+      $('timerTxt').textContent=''; toast('定时已取消'); return; }
+    if(ctx)masterGain.gain.setTargetAtTime(CORE.level2gain(mix.master),ctx.currentTime,0.05); // 恢复满音量
+    timerEnd=Date.now()+min*60000; clearTimeout(fadeTO); clearInterval(timerTick);
+    $('timerTxt').textContent='睡眠定时 '+CORE.fmtCountdown(min*60)+' 后渐弱';
+    $('tstate').textContent='到 '+CORE.fmtEndClock(timerEnd)+' 停';
+    timerTick=setInterval(()=>{ if(!timerEnd)return; const r=CORE.remainSec(timerEnd,Date.now());
+      $('timerTxt').textContent=r>0?'睡眠定时 '+CORE.fmtCountdown(r)+' 后渐弱':'';
+      if(r<=0){ clearInterval(timerTick); timerEnd=0; $('tstate').textContent=''; fadeOutAndStop(); } },1000);
+    toast('已设 '+min+' 分钟后渐弱停止'); }));
+  function fadeOutAndStop(){ if(!ctx||!masterGain)return stop(true);
+    masterGain.gain.setValueAtTime(masterGain.gain.value,ctx.currentTime);
+    masterGain.gain.linearRampToValueAtTime(0.0001,ctx.currentTime+20);
+    fadeTO=setTimeout(()=>{ stop(true); $('stateTxt').textContent='定时已到 · 已静音停止'; },20500);
+    toast('开始 20 秒渐弱，晚安 🌙'); }
+
+  /* ---- hash 分享 ---- */
+  function writeHash(){ try{ history.replaceState(null,'','#'+CORE.serialize(mix)); }catch(e){} }
+  $('shareBtn').addEventListener('click',()=>{
+    const url=location.origin+location.pathname+'#'+CORE.serialize(mix);
+    const done=()=>toast('混音链接已复制，发给同样失眠的人');
+    if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(url).then(done,()=>fallback());
+    else fallback();
+    function fallback(){ const ta=document.createElement('textarea'); ta.value=url; document.body.appendChild(ta);
+      ta.select(); try{document.execCommand('copy');done();}catch(e){toast('复制失败，请手动复制地址栏');}
+      document.body.removeChild(ta); } });
+
+  /* ---- #selftest（页内跑 CORE 断言） ---- */
+  $('stlink').addEventListener('click',e=>{ e.preventDefault();
+    const res=runSelftest(); const pass=res.filter(r=>r.ok).length;
+    toast('#selftest：'+pass+'/'+res.length+' 通过'+(pass===res.length?' ✅':' ❌ 见控制台'));
+    res.filter(r=>!r.ok).forEach(r=>console.error('selftest FAIL:',r.name));
+    console.log(res); });
+
+  function runSelftest(){
+    const C=CORE, out=[]; const eq=(name,a,b)=>out.push({name,ok:JSON.stringify(a)===JSON.stringify(b)});
+    const gt=(name,a,b)=>out.push({name,ok:a>b});
+    eq('rainCutoff 单调', C.rainCutoff(0)<C.rainCutoff(50)&&C.rainCutoff(50)<C.rainCutoff(100), true);
+    eq('rainCutoff 端点', [C.rainCutoff(0),C.rainCutoff(100)], [250,6000]);
+    eq('eventGap 端点', [C.eventGap(0,240,60),C.eventGap(100,240,60)], [240,60]);
+    eq('eventGap 越界钳位', C.eventGap(180,240,60), 60);
+    eq('level2gain 静音', C.level2gain(0), 0);
+    gt('level2gain 单调', C.level2gain(80), C.level2gain(20));
+    eq('fmtCountdown', C.fmtCountdown(3661), '61:01');
+    eq('fmtCountdown 负数钳位', C.fmtCountdown(-5), '00:00');
+    eq('remainSec', C.remainSec(100000,40000), 60);
+    eq('thunderDelay 下界', C.thunderDelay(100,0)>=20000, true);
+    eq('thunderDelay 上界', C.thunderDelay(0,0.999)<=90000, true);
+    eq('thunderDelay 雨大雷更近（同随机数）', C.thunderDelay(90,0.5)<C.thunderDelay(60,0.5), true);
+    const rt=C.parseHash(C.serialize({master:80,rain:62,wave:40,wind:18,fire:55,chirp:12,thunder:true}));
+    eq('hash 往返', [rt.master,rt.rain,rt.wave,rt.wind,rt.fire,rt.chirp,rt.thunder], [80,62,40,18,55,12,true]);
+    const bad=C.parseHash('#garbage,,,m=abc');
+    eq('hash 垃圾回退默认', [bad.master,bad.found], [75,false]);
+    eq('场景全在 0-100', CORE.SCENES.every(s=>Object.entries(s.mix).every(([k,v])=>
+      k==='thunder'?typeof v==='boolean':(v>=0&&v<=100))), true);
+    return out;
+  }
+  window.__runSelftest=runSelftest;
+
+  /* ---- 启动：读 hash → 默认雨天书房 ---- */
+  const fromHash=CORE.parseHash(location.hash);
+  if(fromHash.found){ ['master','rain','wave','wind','fire','chirp'].forEach(k=>mix[k]=fromHash[k]);
+    mix.thunder=fromHash.thunder; }
+  syncUI(); paintFill($('master'));
+  document.querySelectorAll('.lslider').forEach(paintFill);
+})(); }
+/* Node 端：node --check / 提取运行 #selftest */
+if (typeof document==='undefined' && typeof CORE!=='undefined'){
+  const res=(function(){ const C=CORE,out=[]; const eq=(n,a,b)=>out.push({name:n,ok:JSON.stringify(a)===JSON.stringify(b)});
+    eq('rainCutoff 端点',[C.rainCutoff(0),C.rainCutoff(100)],[250,6000]);
+    eq('rainCutoff 单调',C.rainCutoff(0)<C.rainCutoff(50)&&C.rainCutoff(50)<C.rainCutoff(100),true);
+    eq('eventGap 端点',[C.eventGap(0,240,60),C.eventGap(100,240,60)],[240,60]);
+    eq('level2gain 静音',C.level2gain(0),0);
+    eq('fmtCountdown',C.fmtCountdown(3661),'61:01');
+    eq('remainSec',C.remainSec(100000,40000),60);
+    eq('thunderDelay 下界',C.thunderDelay(100,0)>=20000,true);
+    eq('thunderDelay 上界',C.thunderDelay(0,0.999)<=90000,true);
+    const rt=C.parseHash(C.serialize({master:80,rain:62,wave:40,wind:18,fire:55,chirp:12,thunder:true}));
+    eq('hash 往返',[rt.master,rt.rain,rt.wave,rt.wind,rt.fire,rt.chirp,rt.thunder],[80,62,40,18,55,12,true]);
+    const bad=C.parseHash('#garbage'); eq('hash 垃圾回退',[bad.master,bad.found],[75,false]);
+    eq('场景越界检查',C.SCENES.every(s=>Object.entries(s.mix).every(([k,v])=>k==='thunder'?typeof v==='boolean':(v>=0&&v<=100))),true);
+    return out; })();
+  const pass=res.filter(r=>r.ok).length;
+  console.log('[node-selftest] '+pass+'/'+res.length);
+  res.filter(r=>!r.ok).forEach(r=>console.log('FAIL',r.name));
+  if(pass!==res.length)process.exit(1);
+}
+</script>
+</body>
+</html>
